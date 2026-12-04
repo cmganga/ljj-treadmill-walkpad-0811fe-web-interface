@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>ALFA SPORTS FTMS Controller</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--p:#172235;--p2:#202d42;--t:#eef4ff;--m:#aab8cc;--b:#4f9cf9;--g:#36c98f;--r:#e45b67}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px system-ui}main{max-width:680px;margin:auto;padding:18px 14px 36px}h1{font-size:1.3rem;margin:4px 0}.sub,.note{color:var(--m);font-size:.86rem;line-height:1.5}.panel{background:var(--p);border:1px solid #30415b;border-radius:15px;padding:15px;margin:14px 0}h2{font-size:1rem;margin:0 0 12px}.row{display:flex;gap:10px}button{flex:1;border:0;border-radius:11px;padding:14px 9px;min-height:48px;font-weight:700;font-size:1rem;color:white;background:var(--b)}button:disabled{opacity:.35}button.secondary{background:#34445d}button.start{background:var(--g);color:#06271c}button.stop{background:var(--r)}.status{display:inline-block;padding:6px 11px;border-radius:99px;background:#26364c;color:#ffd27a;font-weight:700;font-size:.84rem}.ok{background:#173d32;color:#83f0bd}.bad{background:#48252d;color:#ff9ba3}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.metric{background:var(--p2);border-radius:11px;padding:12px}.metric small{display:block;color:var(--m);font-size:.72rem}.metric strong{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums}.metric span{color:var(--m);font-size:.8rem}.speed{text-align:center;font-size:2.5rem;font-weight:800;margin:12px}input[type=range]{width:100%;accent-color:var(--b);margin:16px 0}input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:var(--g)}label{font-size:.87rem;color:var(--m);line-height:1.5}.warning{background:#352d1d;color:#ffe4a8;border-left:4px solid #e8b34d;border-radius:8px;padding:10px;font-size:.85rem;line-height:1.5}footer{color:var(--m);font-size:.75rem;text-align:center}
+</style></head><body><main>
+<h1>🏃 ALFA SPORTS — Treadmill Control</h1><p class="sub">Bluetooth Fitness Machine Service (FTMS)</p>
+<section class="panel"><div class="row"><button id="connect">Connect treadmill</button><button id="disconnect" class="secondary" disabled>Disconnect</button></div><p><span id="status" class="status">Not connected</span></p><p id="detail" class="note">Open this page in Chrome on Android. Disconnect nRF Connect and other fitness apps first.</p></section>
+<section class="panel"><h2>Live workout data</h2><div class="grid">
+<div class="metric"><small>SPEED</small><strong id="speed">—</strong><span>km/h</span></div><div class="metric"><small>DISTANCE</small><strong id="distance">—</strong><span>km</span></div>
+<div class="metric"><small>TIME</small><strong id="time">—</strong><span>elapsed</span></div><div class="metric"><small>CALORIES</small><strong id="calories">—</strong><span>kcal</span></div>
+<div class="metric"><small>HEART RATE</small><strong id="hr">—</strong><span>bpm</span></div><div class="metric"><small>ENERGY / HOUR</small><strong id="energy">—</strong><span>kcal/h</span></div>
+</div></section>
+<section class="panel"><h2>Controls</h2><div class="warning">Experimental remote control. Keep the safety key fitted, clear the belt area, stand on the side rails before starting, and keep the physical STOP button within reach. This app is not a substitute for the physical emergency stop.</div>
+<p class="note">Supported speed: <b id="range">0.8–14.8 km/h</b></p><div class="speed"><span id="target">0.8</span> <span style="font-size:1rem;color:var(--m)">km/h</span></div>
+<input id="slider" type="range" min=".8" max="14.8" step=".1" value=".8" disabled>
+<div class="row"><button id="minus" class="secondary" disabled>− 0.1</button><button id="plus" class="secondary" disabled>+ 0.1</button></div>
+<div class="row" style="margin-top:12px"><button id="start" class="start" disabled>▶ START</button><button id="stop" class="stop" disabled>■ STOP</button></div>
+<p><label><input id="safe" type="checkbox"> I am beside the treadmill; safety key is fitted; belt area is clear; ready to start at minimum speed.</label></p><p id="controlmsg" class="note">Connect first. Controls unlock only after FTMS grants control.</p></section>
+<section class="panel"><h2>Connection details</h2><p id="features" class="note">FTMS features not yet read.</p><p id="log" class="note">Waiting for connection.</p></section>
+<footer>FTMS 0x1826 · Treadmill Data 0x2ACD · Control Point 0x2AD9</footer>
+</main>
+<script>
+(()=> {
+const U={svc:0x1826,data:0x2ACD,feature:0x2ACC,range:0x2AD4,cp:0x2AD9};
+const $=id=>document.getElementById(id);
+let dev=null,server=null,svc=null,data=null,cp=null,granted=false,running=false,pending=null;
+let min=.8,max=14.8,step=.1,target=.8;
+function status(s,c=''){ $('status').textContent=s;$('status').className='status '+c; }
+function log(s){$('log').textContent=s;}
+function controls(){
+let on=!!(server&&server.connected);
+$('connect').disabled=on;$('disconnect').disabled=!on;
+$('start').disabled=!(on&&granted&&!running);$('stop').disabled=!(on&&granted);
+$('slider').disabled=!(on&&granted&&running);$('minus').disabled=!(on&&granted&&running);$('plus').disabled=!(on&&granted&&running);
+$('controlmsg').textContent=!on?'Connect first.':!granted?'Waiting for control permission.':running?'Running: adjust speed gradually or press STOP.':'Control granted. START begins at minimum speed.';
+}
+function timeFmt(n){let h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
+function u24(d,o){return d.getUint8(o)|(d.getUint8(o+1)<<8)|(d.getUint8(o+2)<<16);}
+function parseData(v){
+let d=new DataView(v.buffer,v.byteOffset,v.byteLength);if(d.byteLength<2)return;
+let f=d.getUint16(0,true),o=2,s=null,dist=null,cal=null,eh=null,hr=null,t=null;
+if(!(f&1)){s=d.getUint16(o,true)/100;o+=2;}
+if(f&2)o+=2;
+if(f&4){dist=u24(d,o)/1000;o+=3;}
+if(f&8)o+=4;if(f&16)o+=4;if(f&32)o++;if(f&64)o++;
+if(f&128){cal=d.getUint16(o,true);eh=d.getUint16(o+2,true);o+=5;}
+if(f&256){hr=d.getUint8(o);o++;}
+if(f&512)o++;
+if(f&1024){t=d.getUint16(o,true);o+=2;}
+if(s!==null)$('speed').textContent=s.toFixed(1);
+if(dist!==null)$('distance').textContent=dist.toFixed(2);
+if(cal!==null)$('calories').textContent=cal;
+if(eh!==null)$('energy').textContent=eh;
+if(hr!==null)$('hr').textContent=hr||'—';
+if(t!==null)$('time').textContent=timeFmt(t);
+}
+function response(e){
+let b=new Uint8Array(e.target.value.buffer,e.target.value.byteOffset,e.target.value.byteLength);
+if(b.length<3||b[0]!==128||!pending||b[1]!==pending.op)return;
+let p=pending;pending=null;clearTimeout(p.timer);
+b[2]===1?p.resolve():p.reject(new Error(({2:'Not supported',3:'Incorrect parameter',4:'Operation failed',5:'Control not permitted'})[b[2]]||`FTMS result ${b[2]}`));
+}
+async function command(op,params=[]){
+if(!cp)throw Error('Control Point missing');
+if(pending)throw Error('Another command is still awaiting a response');
+let promise=new Promise((resolve,reject)=>{pending={op,resolve,reject,timer:setTimeout(()=>{if(pending&&pending.op===op){pending=null;reject(Error('No FTMS response received'));}},5000)};});
+try{await cp.writeValueWithResponse(new Uint8Array([op,...params]));}catch(e){if(pending&&pending.op===op){let p=pending;pending=null;clearTimeout(p.timer);p.reject(e);}throw e;}
+return promise;
+}
+async function setSpeed(k){
+let x=Math.max(min,Math.min(max,k));x=min+Math.round((x-min)/step)*step;x=Number(x.toFixed(2));
+let n=Math.round(x*100);await command(2,[n&255,n>>8&255]);target=x;$('target').textContent=x.toFixed(1);$('slider').value=x;
+}
+async function connect(){
+try{
+if(!navigator.bluetooth)throw Error('Web Bluetooth unavailable. Open this HTTPS page in Chrome on Android.');
+$('connect').disabled=true;status('Choose treadmill…');
+dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[U.svc]});
+dev.addEventListener('gattserverdisconnected',disconnected);
+server=await dev.gatt.connect();svc=await server.getPrimaryService(U.svc);
+data=await svc.getCharacteristic(U.data);cp=await svc.getCharacteristic(U.cp);
+cp.addEventListener('characteristicvaluechanged',response);await cp.startNotifications();
+data.addEventListener('characteristicvaluechanged',e=>parseData(e.target.value));await data.startNotifications();
+let ft=await (await svc.getCharacteristic(U.feature)).readValue();
+let targetFeatures=ft.getUint32(4,true),speedOK=!!(targetFeatures&1);
+$('features').textContent=`Speed target setting: ${speedOK?'supported':'not declared'}.`;
+if(!speedOK)throw Error('Treadmill does not declare speed target support; remote control locked.');
+try{let r=await (await svc.getCharacteristic(U.range)).readValue();min=r.getUint16(0,true)/100;max=r.getUint16(2,true)/100;step=r.getUint16(4,true)/100;if(!(min>0&&max>=min&&step>0))throw Error();}catch(e){min=.8;max=14.8;step=.1;}
+target=min;$('range').textContent=`${min.toFixed(1)}–${max.toFixed(1)} km/h`;$('slider').min=min;$('slider').max=max;$('slider').step=step;$('slider').value=min;$('target').textContent=min.toFixed(1);
+$('detail').textContent=`Connected to ${dev.name||'FTMS treadmill'}; live data notifications enabled.`;
+status('Requesting FTMS control…');await command(0);granted=true;status('Connected · control granted','ok');log('FTMS control permission granted; data notifications active.');controls();
+}catch(e){granted=false;status('Connection / control failed','bad');$('detail').textContent=e.message;log(e.message);controls();if(dev?.gatt?.connected)dev.gatt.disconnect();}
+}
+function disconnected(){granted=false;running=false;server=null;svc=null;data=null;cp=null;status('Disconnected','bad');$('detail').textContent='Bluetooth connection closed.';controls();log('Disconnected.');}
+function disconnect(){if(dev?.gatt?.connected)dev.gatt.disconnect();disconnected();}
+async function start(){
+if(!granted||running)return;if(!$('safe').checked){alert('Confirm the safety checklist first.');return;}
+if(!confirm(`Start at minimum speed ${min.toFixed(1)} km/h? Stand on side rails first and ensure the safety key is fitted.`))return;
+try{$('start').disabled=true;await setSpeed(min);await command(7);running=true;log(`START accepted at ${min.toFixed(1)} km/h.`);controls();}
+catch(e){running=false;controls();log('START not confirmed: '+e.message);alert('START was not confirmed: '+e.message);}
+}
+async function stop(){
+if(!granted)return;try{$('stop').disabled=true;await command(8,[1]);running=false;controls();log('STOP accepted by treadmill.');}
+catch(e){controls();log('STOP not confirmed: '+e.message);alert('STOP not confirmed. If belt is moving, use the physical STOP button immediately.');}
+}
+async function change(k){if(!granted||!running)return;try{await setSpeed(k);log(`Target speed accepted: ${target.toFixed(1)} km/h`);}catch(e){log('Speed change not confirmed: '+e.message);alert(e.message);}}
+$('connect').onclick=connect;$('disconnect').onclick=disconnect;$('start').onclick=start;$('stop').onclick=stop;
+$('slider').onchange=e=>change(Number(e.target.value));$('minus').onclick=()=>change(target-step);$('plus').onclick=()=>change(target+step);
+controls();
+})();
+</script></body></html>
