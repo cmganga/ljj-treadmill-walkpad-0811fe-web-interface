@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>ALFA SPORTS FTMS Controller</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--p:#172235;--p2:#202d42;--t:#eef4ff;--m:#aab8cc;--b:#4f9cf9;--g:#36c98f;--r:#e45b67;--line:#30415b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px system-ui}
+main{max-width:720px;margin:auto;padding:18px 14px 40px}h1{font-size:1.3rem;margin:4px 0}
+h2{font-size:1rem;margin:0 0 12px}.sub,.note{color:var(--m);font-size:.86rem;line-height:1.5}
+.panel{background:var(--p);border:1px solid var(--line);border-radius:15px;padding:15px;margin:14px 0;scroll-margin-top:76px}
+.row{display:flex;gap:10px;align-items:center}.row>*{min-width:0}
+button{border:0;border-radius:11px;padding:12px 10px;min-height:46px;font-weight:700;font-size:.95rem;color:white;background:var(--b);cursor:pointer}
+button:disabled{opacity:.35}button.secondary{background:#34445d}button.start{background:var(--g);color:#06271c}button.stop{background:var(--r)}button.small{min-height:36px;padding:8px 10px;font-size:.82rem}
+button.full{width:100%}.row button{flex:1}
+.status{display:inline-block;padding:6px 11px;border-radius:99px;background:#26364c;color:#ffd27a;font-weight:700;font-size:.84rem}
+.ok{background:#173d32;color:#83f0bd}.bad{background:#48252d;color:#ff9ba3}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.metric{background:var(--p2);border-radius:11px;padding:12px}
+.metric small{display:block;color:var(--m);font-size:.72rem}.metric strong{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums}.metric span{color:var(--m);font-size:.8rem}
+.history-card{background:var(--p2);border:1px solid #3a4a63;border-radius:11px;padding:12px;margin:10px 0}
+.history-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.history-card h3,.history-sample h3{font-size:.95rem;margin:0 0 5px}
+.history-meta{color:var(--m);font-size:.78rem;line-height:1.5}
+.history-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.history-metric{background:#172235;border-radius:9px;padding:9px;min-width:0}
+.history-metric small{display:block;color:var(--m);font-size:.72rem;margin-bottom:4px}
+.history-metric strong{display:block;font-size:1.15rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.history-sample{border-top:1px solid var(--line);padding:10px 0}
+.history-sample time{display:block;color:var(--m);font-size:.76rem;margin-bottom:6px}
+.history-actions{display:flex;gap:8px;margin-top:10px}
+.history-actions button{flex:1}
+.history-card details{margin-top:10px}
+.history-card summary{cursor:pointer;color:#a9d0ff;font-size:.85rem}
+
+.speed{text-align:center;font-size:2.5rem;font-weight:800;margin:12px}
+input[type=range]{width:100%;accent-color:var(--b);margin:16px 0}
+input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:var(--g)}
+label{font-size:.87rem;color:var(--m);line-height:1.5;display:block}
+input,select{width:100%;background:#0f1929;color:var(--t);border:1px solid #40516b;border-radius:9px;padding:11px;font:inherit;min-width:0}
+.field{display:flex;flex-direction:column;gap:5px;flex:1}.field span{font-size:.78rem;color:var(--m)}
+.warning{background:#352d1d;color:#ffe4a8;border-left:4px solid #e8b34d;border-radius:8px;padding:10px;font-size:.85rem;line-height:1.5}
+.stage{background:var(--p2);border:1px solid #3a4a63;border-radius:11px;padding:10px;margin:9px 0}
+.stagehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700}
+.stagegrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.program{background:var(--p2);border:1px solid #3a4a63;border-radius:11px;padding:12px;margin:9px 0}
+.program p{margin:5px 0;color:var(--m);font-size:.83rem}
+.pill{display:inline-block;background:#26364c;border-radius:99px;padding:4px 8px;color:#c9d8ed;font-size:.75rem}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.hidden{display:none!important}
+footer{color:var(--m);font-size:.75rem;text-align:center}
+.topDock{position:sticky;top:0;z-index:10;background:var(--bg);padding-bottom:7px}
+.quicknav{position:static;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 0;background:var(--bg)}
+.live-dock{margin:0;padding:10px 12px;border-radius:12px}
+.live-dock h2{font-size:.88rem;margin:0 0 7px}
+.live-program-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:7px}
+.live-program-row .metric{padding:8px 10px;min-height:58px}
+.live-program-row .metric small{font-size:.72rem;white-space:nowrap}
+.live-program-row .metric strong{font-size:.98rem;line-height:1.25;overflow-wrap:anywhere}
+.live-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.live-grid .metric{padding:9px 10px;border-radius:8px;min-height:76px}
+.live-grid .metric small{font-size:.72rem;white-space:nowrap}
+.live-grid .metric strong{font-size:1.15rem;line-height:1.25}
+.live-grid .metric span{font-size:.78rem}
+.live-grid .metric strong{font-size:1.55rem;line-height:1.3;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.panel{scroll-margin-top:260px}
+.quicknav button{
+ min-height:40px;padding:8px 5px;font-size:.76rem;
+ background:#34445d;color:#d5deeb;border:1px solid #43536b;
+ transition:background .15s ease,color .15s ease,border-color .15s ease,transform .15s ease;
+}
+.quicknav button:active{background:#4f9cf9}
+.quicknav button.active{
+ background:#4f9cf9;color:#071a30;border:2px solid #a9d0ff;
+ font-weight:800;transform:translateY(-1px);
+ box-shadow:0 0 0 2px rgba(79,156,249,.20);
+}
+.quicknav button.connected,
+.quicknav button.connected.active{
+ background:#36c98f;color:#06271c;border:2px solid #83f0bd;
+ font-weight:800;box-shadow:0 0 0 2px rgba(54,201,143,.18);
+}
+@media(max-width:390px){
+ main{padding:12px 10px}
+ .panel{padding:12px}
+ .live-dock{padding:9px}
+ .live-program-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .live-program-row .metric{padding:7px;min-height:56px}
+ .live-program-row .metric strong{font-size:.9rem}
+ .live-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .live-grid .metric{padding:8px;min-height:72px}
+ .live-grid .metric small{font-size:.68rem}
+ .live-grid .metric strong{font-size:1.42rem}
+ .row.wrap{flex-wrap:wrap}
+ .row.wrap button{min-width:42%}
+}
+</style>
+</head>
+<body><main>
+<h1>🏃 ALFA SPORTS — Treadmill Control</h1>
+<p class="sub">Bluetooth Fitness Machine Service (FTMS) · Custom workout programs</p>
+<div class="topDock">
+<nav class="quicknav" aria-label="Quick shortcuts">
+ <button type="button" data-go="connection">Connect</button>
+ <button type="button" data-go="workoutHistory">Final data</button>
+ <button type="button" data-go="programs">Programs</button>
+ <button type="button" data-go="manualControls">Manual control</button>
+</nav>
+<section class="panel live-dock" id="liveData"><h2>Live workout data</h2>
+<div class="grid live-program-row">
+ <div class="metric"><small>Running program</small><strong id="liveProgramName">—</strong></div>
+ <div class="metric"><small>Targeted time</small><strong id="liveTargetTime">—</strong></div>
+</div>
+<div class="grid live-grid">
+ <div class="metric"><small>Speed (km/h)</small><strong id="speed">—</strong></div>
+ <div class="metric"><small>Distance (km)</small><strong id="distance">—</strong></div>
+ <div class="metric"><small>Time (mm:ss)</small><strong id="time">—</strong></div>
+ <div class="metric"><small>Calories (kcal)</small><strong id="calories">—</strong></div>
+ <div class="metric"><small>Heart rate (bpm)</small><strong id="hr">—</strong></div>
+ <div class="metric"><small>Energy / hour (kcal/h)</small><strong id="energy">—</strong></div>
+</div></section>
+</div>
+
+<section class="panel" id="connection">
+ <div class="row"><button id="connect">Connect treadmill</button><button id="disconnect" class="secondary" disabled>Disconnect</button></div>
+ <p><span id="status" class="status">Not connected</span></p>
+ <p id="detail" class="note">Open this HTTPS page in Chrome on Android. Disconnect nRF Connect and other fitness apps first.</p>
+</section>
+
+<section class="panel" id="workoutHistory">
+ <div class="row" style="justify-content:space-between">
+  <h2>Workouts final data</h2>
+  <button type="button" id="clearWorkoutHistory" class="small secondary">Clear history</button>
+ </div>
+ <div id="workoutHistoryList"><p class="note">No final data saved yet.</p></div>
+</section>
+
+<section class="panel" id="selectedProgramPanel">
+<h2>Selected program</h2>
+<div id="selectedInfo" class="note">
+ <strong id="selectedProgramName" style="display:block;color:var(--t);font-size:1.15rem;margin-bottom:6px">No program selected.</strong>
+ <span id="selectedProgramDetails"></span>
+</div>
+<div class="row" style="margin-top:10px">
+ <button id="runProgram" class="start" disabled>▶ START PROGRAM</button>
+ <button id="stop" class="stop" disabled>■ STOP</button>
+</div>
+<p id="programProgress" class="note">Program is not running.</p>
+</section>
+
+<section class="panel" id="programs">
+<h2>Saved programs</h2>
+<p class="note">Select a saved workout program to view its stages and run it.</p>
+<div id="programList"><p class="note">No saved programs yet. Create your first program below.</p></div>
+</section>
+
+<section class="panel" id="programEditor">
+<h2>Add / Edit program</h2>
+<p class="note">Create several programs and save them on this phone.</p>
+<div class="field"><span>Program name</span><input id="programName" maxlength="40" placeholder="e.g. Gentle Walk 30 min"></div>
+<div id="stages"></div>
+<div class="row wrap" style="margin-top:10px">
+ <button id="addStage" class="secondary">＋ Add stage</button>
+ <button id="saveProgram">Save program</button>
+</div>
+<p class="note">Each stage has a duration in minutes and a target speed. Use short, gradual changes.</p>
+</section>
+
+<section class="panel" id="manualControls"><h2>Manual controls</h2>
+<div class="warning">Experimental remote control. Keep the safety key fitted, clear the belt area, stand on the side rails before starting, and keep the physical STOP button within reach. This app is not a substitute for the treadmill's physical emergency stop.</div>
+<p class="note">Supported speed: <b id="range">0.8–14.8 km/h</b></p>
+<span id="target" class="visually-hidden">0.8</span>
+<div class="row">
+ <button id="minus" class="secondary" disabled>− SPEED</button>
+ <button id="plus" class="secondary" disabled>＋ SPEED</button>
+</div>
+<p class="note" style="text-align:center">Each press changes the target speed by <b id="stepText">0.1 km/h</b>.</p>
+<div class="row" style="margin-top:12px"><button id="start" class="start" disabled>▶ Manual START</button><button id="manualStop" class="stop" disabled>■ STOP</button></div>
+<p id="controlmsg" class="note">Connect first. Controls unlock only after FTMS grants control.</p>
+</section>
+
+<section class="panel"><h2>Connection details</h2><p id="features" class="note">FTMS features not yet read.</p><p id="log" class="note">Waiting for connection.</p></section>
+<footer>FTMS 0x1826 · Treadmill Data 0x2ACD · Control Point 0x2AD9</footer>
+</main>
+<script>
+(()=> {
+const U={svc:0x1826,data:0x2ACD,feature:0x2ACC,range:0x2AD4,cp:0x2AD9};
+const $=id=>document.getElementById(id);
+let dev=null,server=null,svc=null,data=null,cp=null,granted=false,running=false,pending=null,wakeLock=null;
+let min=.8,max=14.8,step=.1,target=.8,selectedId=null,programs=[],activeProgram=null,stageIndex=0,stageSeconds=0,stageRemaining=0,tick=null,programBusy=false;
+let liveSnapshot={speed:null,distance:null,elapsed:null,calories:null,energy:null,heartRate:null};
+// Track incoming treadmill notifications so saved programs can verify that
+// the console is awake before sending any belt-start command.
+let dataNotificationCount=0,lastDataNotificationAt=0,lastSpeedNotificationAt=0;
+// Track actual belt movement independently of whether this app started the workout.
+let beltStateKnown=false,treadmillMoving=false,motionStarting=false,beltStateChecking=false;
+// Last meaningful readings while the belt was moving; memory only, not periodic history.
+let workouts=[],activeWorkout=null,zeroSpeedSince=null,stopCommandPending=false;
+const STORE='alfaSportsWorkoutPrograms_v1';
+const WORKOUT_STORE='alfaSportsWorkoutHistory_v1';
+function status(s,c=''){ $('status').textContent=s;$('status').className='status '+c; }
+async function requestWakeLock(){
+ if(!('wakeLock' in navigator)){log('Screen Wake Lock is not supported by this browser; keep the screen on manually.');return false;}
+ if(document.visibilityState!=='visible')return false;
+ try{
+  if(wakeLock&&!wakeLock.released)return true;
+  wakeLock=await navigator.wakeLock.request('screen');
+  wakeLock.addEventListener('release',()=>{wakeLock=null;});
+  log('Screen kept awake during workout.');
+  return true;
+ }catch(e){wakeLock=null;log('Could not keep screen awake: '+e.message+' Keep the screen on manually.');return false;}
+}
+async function releaseWakeLock(){
+ if(!wakeLock)return;
+ const lock=wakeLock;wakeLock=null;
+ try{await lock.release();}catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='visible'&&running)requestWakeLock();
+});
+function log(s){$('log').textContent=s;}
+function controls(){
+ const on=!!(server&&server.connected);
+ const beltMoving=beltStateKnown&&treadmillMoving;
+ const canStart=on&&granted&&!running&&!beltMoving&&!motionStarting&&!beltStateChecking;
+ const canStop=on&&granted&&(running||beltMoving);
+ $('connect').disabled=on;$('disconnect').disabled=!on;
+ $('start').disabled=!canStart;$('runProgram').disabled=!(canStart&&!programBusy&&!!selectedProgram());
+ $('stop').disabled=!canStop;$('manualStop').disabled=!canStop;
+ $('minus').disabled=!(on&&granted&&running&&!activeProgram);$('plus').disabled=!(on&&granted&&running&&!activeProgram);
+ $('controlmsg').textContent=!on?'Connect first.':!granted?'Waiting for control permission.':canStop?'Treadmill belt is moving or the app is running. Use STOP if needed.':!beltStateKnown?'Waiting for the treadmill speed reading; start only after checking the console.':'Control granted. Start manually or run a saved program.';
+}
+function timeFmt(n){let h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
+function u24(d,o){return d.getUint8(o)|(d.getUint8(o+1)<<8)|(d.getUint8(o+2)<<16);}
+function parseData(v){
+ let d=new DataView(v.buffer,v.byteOffset,v.byteLength);if(d.byteLength<2)return;
+ let f=d.getUint16(0,true),o=2,s=null,dist=null,cal=null,eh=null,hr=null,t=null;
+ if(!(f&1)){s=d.getUint16(o,true)/100;o+=2;} if(f&2)o+=2;
+ if(f&4){dist=u24(d,o)/1000;o+=3;} if(f&8)o+=4;if(f&16)o+=4;if(f&32)o++;if(f&64)o++;
+ if(f&128){cal=d.getUint16(o,true);eh=d.getUint16(o+2,true);o+=5;} if(f&256){hr=d.getUint8(o);o++;} if(f&512)o++;if(f&1024){t=d.getUint16(o,true);o+=2;}
+ if(s!==null){
+  $('speed').textContent=s.toFixed(1);liveSnapshot.speed=Number(s.toFixed(1));lastSpeedNotificationAt=Date.now();
+  beltStateKnown=true;treadmillMoving=s>0.5;beltStateChecking=false;
+  controls();
+ }
+ if(dist!==null){$('distance').textContent=dist.toFixed(2);liveSnapshot.distance=Number(dist.toFixed(2));}
+ if(cal!==null){$('calories').textContent=cal;liveSnapshot.calories=cal;}
+ if(eh!==null){$('energy').textContent=eh;liveSnapshot.energy=eh;}
+ if(hr!==null){$('hr').textContent=hr||'—';liveSnapshot.heartRate=hr||null;}
+ if(t!==null){$('time').textContent=`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;liveSnapshot.elapsed=t;}
+ // Cache the latest live values only while the belt is moving. The treadmill
+ // may reset distance/time/calories to zero immediately after STOP.
+ if(running&&activeWorkout&&liveSnapshot.speed!==null&&liveSnapshot.speed>0.5){
+  activeWorkout.everMoving=true;
+  activeWorkout.lastMovingData=liveDataCopy();
+ }
+ if(s!==null&&running&&activeWorkout&&!stopCommandPending){
+  if(s>0.5){activeWorkout.everMoving=true;zeroSpeedSince=null;}
+  else if(activeWorkout.everMoving){
+   if(zeroSpeedSince===null)zeroSpeedSince=Date.now();
+   if(Date.now()-zeroSpeedSince>=2500)handleExternalStop();
+  }
+ }
+}
+function response(e){
+ let b=new Uint8Array(e.target.value.buffer,e.target.value.byteOffset,e.target.value.byteLength);
+ if(b.length<3||b[0]!==128||!pending||b[1]!==pending.op)return;
+ let p=pending;pending=null;clearTimeout(p.timer);
+ b[2]===1?p.resolve():p.reject(new Error(({2:'Not supported',3:'Incorrect parameter',4:'Operation failed',5:'Control not permitted'})[b[2]]||`FTMS result ${b[2]}`));
+}
+async function command(op,params=[]){
+ if(!cp)throw Error('Control Point missing');if(pending)throw Error('Another command is still awaiting a response');
+ let promise=new Promise((resolve,reject)=>{pending={op,resolve,reject,timer:setTimeout(()=>{if(pending&&pending.op===op){pending=null;reject(Error('No FTMS response received'));}},5000)};});
+ try{await cp.writeValueWithResponse(new Uint8Array([op,...params]));}catch(e){if(pending&&pending.op===op){let p=pending;pending=null;clearTimeout(p.timer);p.reject(e);}throw e;}
+ return promise;
+}
+async function setSpeed(k){
+ let x=Math.max(min,Math.min(max,k));x=min+Math.round((x-min)/step)*step;x=Number(x.toFixed(2));
+ let n=Math.round(x*100);await command(2,[n&255,n>>8&255]);target=x;$('target').textContent=x.toFixed(1);
+}
+
+function liveDataCopy(){
+ return {
+  speed:liveSnapshot.speed,distance:liveSnapshot.distance,elapsed:liveSnapshot.elapsed,
+  calories:liveSnapshot.calories,energy:liveSnapshot.energy,heartRate:liveSnapshot.heartRate
+ };
+}
+function saveWorkouts(){
+ try{
+  workouts=workouts.slice(0,100);
+  localStorage.setItem(WORKOUT_STORE,JSON.stringify(workouts));
+ }catch(e){log('Workout history could not be saved: '+e.message);}
+}
+function formatStamp(value){
+ if(!value)return '—';
+ const d=new Date(value);
+ return Number.isNaN(d.getTime())?'—':d.toLocaleString();
+}
+function metricValue(value,unit=''){
+ return value===null||value===undefined||value===''?'—':`${value}${unit}`;
+}
+function renderWorkoutHistory(){
+ const host=$('workoutHistoryList');if(!host)return;
+ host.innerHTML='';
+ if(!workouts.length){
+  const p=document.createElement('p');p.className='note';
+  p.textContent='No workouts recorded yet.';host.appendChild(p);return;
+ }
+
+ // Keep workout groups separate: Manual Control, Default Program,
+ // and each saved program. This preserves the existing group accordion.
+ const workoutGroupKey = workout => {
+  if(workout.programId === '__alfa_default_program__') return 'default';
+  if(workout.programId) return `saved:${workout.programId}`;
+  const name=(workout.programName||'').trim().toLowerCase();
+  if(name === 'manual control' || !name) return 'manual';
+  if(name === 'default program') return 'default';
+  return `legacy:${name}`;
+ };
+ const groupLabel = (key, items) => {
+  if(key==='manual') return 'Manual Control';
+  if(key==='default') return 'Default Program';
+  return items.find(item=>item.programName)?.programName || 'Saved Program';
+ };
+
+ const groups=new Map();
+ workouts.forEach(w=>{
+  const key=workoutGroupKey(w);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(w);
+ });
+
+ const orderedGroups=[...groups.entries()].map(([key,items])=>{
+  const ordered=[...items].sort((a,b)=>
+   Date.parse(b.endAt||b.lastSavedAt||b.startAt||0)-
+   Date.parse(a.endAt||a.lastSavedAt||a.startAt||0)
+  );
+  return {key,items:ordered,latest:ordered[0],previous:ordered.slice(1)};
+ }).sort((a,b)=>
+  Date.parse(b.latest.endAt||b.latest.lastSavedAt||b.latest.startAt||0)-
+  Date.parse(a.latest.endAt||a.latest.lastSavedAt||a.latest.startAt||0)
+ );
+
+ orderedGroups.forEach(group=>{
+  // Outer accordion: one group heading and its total workout count.
+  const groupDetails=document.createElement('details');
+  groupDetails.className='history-group';
+  const groupSummary=document.createElement('summary');
+  groupSummary.textContent=`${groupLabel(group.key,group.items)} (${group.items.length})`;
+  groupDetails.appendChild(groupSummary);
+
+  // Only the latest workout is displayed as a full card.
+  const w=group.latest;
+  const card=document.createElement('article');card.className='history-card';
+  const head=document.createElement('div');head.className='history-head';
+  const title=document.createElement('div');
+  const h=document.createElement('h3');
+  h.textContent=w.programName||groupLabel(group.key,group.items);
+  const meta=document.createElement('div');meta.className='history-meta';
+  meta.textContent=`Started: ${formatStamp(w.startAt)} · Ended: ${formatStamp(w.endAt||w.lastSavedAt)}`;
+  title.append(h,meta);
+  const statusEl=document.createElement('span');statusEl.className='pill';
+  statusEl.textContent=w.status||'Saved';
+  head.append(title,statusEl);card.appendChild(head);
+
+  const reason=document.createElement('p');reason.className='history-meta';
+  reason.textContent=w.reason?`Result: ${w.reason}`:'Workout in progress';
+  card.appendChild(reason);
+
+  const metricsWrap=document.createElement('div');metricsWrap.className='history-metrics';
+  const final=w.finalData||{};
+  [
+   ['Duration',timeFmt(Number(w.durationSeconds||0))],
+   ['Distance',metricValue(final.distance,' km')],
+   ['Final speed',metricValue(final.speed,' km/h')],
+   ['Final heart rate',metricValue(final.heartRate,' bpm')],
+   ['Calories',metricValue(final.calories,' kcal')],
+   ['Energy / hour',metricValue(final.energy,' kcal/h')]
+  ].forEach(([label,value])=>{
+   const cell=document.createElement('div');cell.className='history-metric';
+   const small=document.createElement('small');small.textContent=label;
+   const strong=document.createElement('strong');strong.textContent=value;
+   cell.append(small,strong);metricsWrap.appendChild(cell);
+  });
+  card.appendChild(metricsWrap);
+
+  // Previous dropdown is deliberately the LAST element in the latest card.
+  // It is always present, including when its count is zero.
+  const previousDetails=document.createElement('details');
+  previousDetails.className='history-previous';
+  const previousSummary=document.createElement('summary');
+  previousSummary.textContent=`Previous (${group.previous.length})`;
+  previousDetails.appendChild(previousSummary);
+
+  if(group.previous.length===0){
+   const empty=document.createElement('p');empty.className='history-meta';
+   empty.textContent='No previous final workouts.';
+   previousDetails.appendChild(empty);
+  } else {
+   group.previous.forEach(previousWorkout=>{
+    const block=document.createElement('div');block.className='history-sample';
+    const previousHead=document.createElement('div');previousHead.className='history-head';
+    const previousTitle=document.createElement('div');
+    const previousHeading=document.createElement('h3');
+    previousHeading.textContent=previousWorkout.programName||groupLabel(group.key,group.items);
+    const previousMeta=document.createElement('div');previousMeta.className='history-meta';
+    previousMeta.textContent=`Started: ${formatStamp(previousWorkout.startAt)} · Ended: ${formatStamp(previousWorkout.endAt||previousWorkout.lastSavedAt)}`;
+    previousTitle.append(previousHeading,previousMeta);
+    const previousStatus=document.createElement('span');previousStatus.className='pill';
+    previousStatus.textContent=previousWorkout.status||'Saved';
+    previousHead.append(previousTitle,previousStatus);block.appendChild(previousHead);
+
+    const previousReason=document.createElement('p');previousReason.className='history-meta';
+    previousReason.textContent=previousWorkout.reason?`Result: ${previousWorkout.reason}`:'Workout in progress';
+    block.appendChild(previousReason);
+
+    const grid=document.createElement('div');grid.className='history-metrics';
+    const previousFinal=previousWorkout.finalData||{};
+    [
+     ['Duration',timeFmt(Number(previousWorkout.durationSeconds||0))],
+     ['Distance',metricValue(previousFinal.distance,' km')],
+     ['Final speed',metricValue(previousFinal.speed,' km/h')],
+     ['Final heart rate',metricValue(previousFinal.heartRate,' bpm')],
+     ['Calories',metricValue(previousFinal.calories,' kcal')],
+     ['Energy / hour',metricValue(previousFinal.energy,' kcal/h')]
+    ].forEach(([label,value])=>{
+     const cell=document.createElement('div');cell.className='history-metric';
+     const small=document.createElement('small');small.textContent=label;
+     const strong=document.createElement('strong');strong.textContent=value;
+     cell.append(small,strong);grid.appendChild(cell);
+    });
+    block.appendChild(grid);previousDetails.appendChild(block);
+   });
+  }
+  card.appendChild(previousDetails);
+  groupDetails.appendChild(card);
+  host.appendChild(groupDetails);
+ });
+}
+function loadWorkouts(){
+ try{workouts=JSON.parse(localStorage.getItem(WORKOUT_STORE)||'[]');if(!Array.isArray(workouts))workouts=[];}
+ catch(e){workouts=[];}
+ // Any session left marked In progress after a reload was interrupted
+ // before the app could record a normal stop event.
+ const recoveredAt=new Date().toISOString();let changed=false;
+ workouts.forEach(w=>{
+  if(w.status==='In progress'){
+   w.status='Interrupted';w.reason='App or browser closed / interrupted';
+   w.endAt=w.lastSavedAt||w.startAt||recoveredAt;
+   w.durationSeconds=Math.max(0,Math.floor((new Date(w.endAt)-new Date(w.startAt))/1000)||0);
+   changed=true;
+  }
+ });
+ if(changed)saveWorkouts();
+ renderWorkoutHistory();
+}
+function setLiveWorkoutInfo(programName='—',targetMinutes=null){
+ $('liveProgramName').textContent=programName||'—';
+ $('liveTargetTime').textContent=Number.isFinite(targetMinutes)&&targetMinutes>0?`${targetMinutes} min`:'—';
+}
+function startWorkoutRecord(programName,programId=null,targetMinutes=null){
+ setLiveWorkoutInfo(programName||'Workout',targetMinutes);
+ const now=new Date().toISOString();
+ activeWorkout={
+  id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())),
+  programName:programName||'Workout',programId:programId||null,status:'In progress',reason:'',
+  startAt:now,endAt:null,lastSavedAt:now,durationSeconds:0,
+  finalData:liveDataCopy(),samples:[],everMoving:false,lastMovingData:null
+ };
+ // No periodic recording: keep only the final live reading when the workout stops.
+ zeroSpeedSince=null;
+}
+function finishWorkout(reason,status='Stopped'){
+ if(!activeWorkout)return;
+ activeWorkout.status=status;
+ activeWorkout.reason=reason;
+ activeWorkout.endAt=new Date().toISOString();
+ activeWorkout.lastSavedAt=activeWorkout.endAt;
+ activeWorkout.durationSeconds=Math.max(0,Math.floor((new Date(activeWorkout.endAt)-new Date(activeWorkout.startAt))/1000));
+ // Save exactly one final snapshot: prefer the latest reading captured
+ // while the belt was moving, because the console may zero its counters on STOP.
+ activeWorkout.finalData=activeWorkout.lastMovingData||liveDataCopy();
+ activeWorkout.samples=[{at:activeWorkout.endAt,...activeWorkout.finalData}];
+ const finished=activeWorkout;activeWorkout=null;zeroSpeedSince=null;
+ setLiveWorkoutInfo('—',null);
+ workouts.unshift(finished);
+ saveWorkouts();renderWorkoutHistory();
+ return finished;
+}
+function handleExternalStop(){
+ if(!running||!activeWorkout||stopCommandPending)return;
+ stopCommandPending=true;
+ clearInterval(tick);tick=null;
+ running=false;activeProgram=null;programBusy=false;
+ finishWorkout('Treadmill stopped using its own controls','Stopped externally');
+ releaseWakeLock();
+ $('programProgress').textContent='Workout stopped by treadmill controls.';
+ log('Treadmill stop detected from live speed data. Workout saved.');
+ controls();
+ stopCommandPending=false;
+}
+
+async function connect(){
+ try{
+ if(!navigator.bluetooth)throw Error('Web Bluetooth unavailable. Open this HTTPS page in Chrome on Android.');
+ $('connect').disabled=true;status('Choose treadmill…');
+ dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[U.svc]});
+ dev.addEventListener('gattserverdisconnected',disconnected);
+ server=await dev.gatt.connect();svc=await server.getPrimaryService(U.svc);
+ beltStateKnown=false;treadmillMoving=false;beltStateChecking=true;lastSpeedNotificationAt=0;
+ data=await svc.getCharacteristic(U.data);cp=await svc.getCharacteristic(U.cp);
+ cp.addEventListener('characteristicvaluechanged',response);await cp.startNotifications();
+ data.addEventListener('characteristicvaluechanged',e=>{
+  dataNotificationCount++;
+  lastDataNotificationAt=Date.now();
+  parseData(e.target.value);
+ });await data.startNotifications();
+ let ft=await (await svc.getCharacteristic(U.feature)).readValue();
+ let targetFeatures=ft.getUint32(4,true),speedOK=!!(targetFeatures&1);
+ $('features').textContent=`Speed target setting: ${speedOK?'supported':'not declared'}.`;
+ if(!speedOK)throw Error('Treadmill does not declare speed target support; remote control locked.');
+ try{let r=await (await svc.getCharacteristic(U.range)).readValue();min=r.getUint16(0,true)/100;max=r.getUint16(2,true)/100;step=r.getUint16(4,true)/100;if(!(min>0&&max>=min&&step>0))throw Error();}catch(e){min=.8;max=14.8;step=.1;}
+ $('range').textContent=`${min.toFixed(1)}–${max.toFixed(1)} km/h`;$('stepText').textContent=`${step.toFixed(1)} km/h`;$('target').textContent=min.toFixed(1);target=min;
+ $('detail').textContent=`Connected to ${dev.name||'FTMS treadmill'}; live data notifications enabled.`;
+ status('Requesting FTMS control…');await command(0);granted=true;
+ // Give the treadmill a short opportunity to report its current speed before
+ // enabling either START button. This detects a belt already running at connect.
+ const stateCheckStarted=Date.now();
+ while(!beltStateKnown&&Date.now()-stateCheckStarted<2500){await new Promise(resolve=>setTimeout(resolve,100));}
+ beltStateChecking=false;
+ status('Connected · control granted','ok');setConnectionNav(true);
+ log(beltStateKnown?(treadmillMoving?'Treadmill connected; belt movement detected. STOP is available.':'FTMS control granted; treadmill speed is zero.'):'FTMS control granted; no initial speed reading received. START will require the console wake-up check.');
+ controls();renderPrograms();
+ }catch(e){granted=false;setConnectionNav(false);status('Connection / control failed','bad');$('detail').textContent=e.message;log(e.message);controls();if(dev?.gatt?.connected)dev.gatt.disconnect();}
+}
+function disconnected(){
+ clearInterval(tick);tick=null;
+ if(running&&activeWorkout)finishWorkout('Bluetooth connection lost','Interrupted');
+ releaseWakeLock();granted=false;setConnectionNav(false);running=false;activeProgram=null;programBusy=false;
+ server=null;svc=null;data=null;cp=null;beltStateKnown=false;treadmillMoving=false;beltStateChecking=false;status('Disconnected','bad');
+ $('detail').textContent='Bluetooth connection closed.';
+ setLiveWorkoutInfo('—',null);
+ $('programProgress').textContent='Program stopped because Bluetooth disconnected.';
+ controls();log('Disconnected.');renderWorkoutHistory();
+}
+function disconnect(){if(dev?.gatt?.connected)dev.gatt.disconnect();else disconnected();}
+async function beginMotion(speed,label,programName='Manual control',programId=null,targetMinutes=null){
+ if(!granted||running)return false;
+ const safetyPrompt =
+  `SAFETY CHECK — ${label}\n\n`+
+  `Before starting, confirm all of the following:\n`+
+  `• You are beside the treadmill and ready to start.\n`+
+  `• The safety key is fitted.\n`+
+  `• The belt area is clear.\n`+
+  `• You are standing on the side rails, not on the moving belt.\n`+
+  `• The physical STOP button is within reach.\n\n`+
+  `Start at ${speed.toFixed(1)} km/h?`;
+ if(!confirm(safetyPrompt))return false;
+ let startAccepted=false;
+ try{
+  motionStarting=true;controls();
+  $('start').disabled=true;$('runProgram').disabled=true;
+  await requestWakeLock();
+  // Start at the treadmill's supported minimum; some FTMS treadmills reset
+  // their speed target when the START command is received.
+  await setSpeed(min);
+  // Only accept the start as a real workout after fresh speed data confirms
+  // that the belt is actually moving. A successful FTMS response alone is
+  // not sufficient: some consoles acknowledge START while remaining idle.
+  await command(7);startAccepted=true;
+  running=true;
+  const beltMoving=await waitForBeltMoving(10000);
+  if(!beltMoving){
+   running=false;activeProgram=null;programBusy=false;motionStarting=false;
+   await releaseWakeLock();
+   controls();
+   $('programProgress').textContent='Belt movement not detected. Program not started.';
+   log('FTMS START was acknowledged, but no fresh moving-speed reading was received.');
+   alert('The treadmill acknowledged START, but the app did not detect belt movement. The program timer was not started. Check the console and use its physical STOP button if necessary.');
+   return false;
+  }
+  motionStarting=false;startWorkoutRecord(programName,programId,targetMinutes);controls();
+  // Preserve the established startup delay after confirmed belt movement.
+  await new Promise(resolve=>setTimeout(resolve,2000));
+  await setSpeed(speed);
+  log(`Belt movement confirmed; requested startup speed applied: ${speed.toFixed(1)} km/h.`);
+  return true;
+ }
+ catch(e){
+  motionStarting=false;
+  if(startAccepted){
+   running=true;controls();log('Treadmill START was accepted, but the first-stage speed could not be re-applied: '+e.message);
+   alert('The treadmill has started, but the first-stage speed was not confirmed. Use the physical STOP button immediately.');
+  }else{
+   running=false;await releaseWakeLock();controls();log('START not confirmed: '+e.message);alert('START was not confirmed: '+e.message);
+  }
+  return false;
+ }
+}
+async function manualStart(){
+ if(!await waitForConsoleReady('manual control'))return;
+ if(await beginMotion(min,'manual operation'))log(`Manual START accepted at ${min.toFixed(1)} km/h.`);
+}
+async function stopMotion(){
+ if(!granted)return;
+ clearInterval(tick);tick=null;stopCommandPending=true;
+ try{
+  $('stop').disabled=true;$('manualStop').disabled=true;
+  await command(8,[1]);running=false;activeProgram=null;programBusy=false;
+  finishWorkout('User pressed STOP','Stopped');
+  await releaseWakeLock();$('programProgress').textContent='Stopped.';
+  controls();log('STOP accepted by treadmill; workout saved.');
+ }catch(e){
+  controls();log('STOP not confirmed: '+e.message);
+  alert('STOP not confirmed. If belt is moving, use the physical STOP button immediately.');
+ }finally{stopCommandPending=false;}
+}
+async function change(k){if(!granted||!running||activeProgram)return;try{await setSpeed(k);log(`Target speed accepted: ${target.toFixed(1)} km/h`);}catch(e){log('Speed change not confirmed: '+e.message);alert(e.message);}}
+function loadPrograms(){try{programs=JSON.parse(localStorage.getItem(STORE)||'[]');if(!Array.isArray(programs))programs=[];}catch(e){programs=[];}}
+function persist(){localStorage.setItem(STORE,JSON.stringify(programs));}
+function defaultProgram(){
+ return {id:'__alfa_default_program__',name:'Default Program',stages:[
+  {minutes:5,speed:Number(min.toFixed(2))},
+  {minutes:10,speed:Number(Math.min(min+0.5,max).toFixed(2))},
+  {minutes:5,speed:Number(min.toFixed(2))}
+ ]};
+}
+function openNewProgram(){
+ if(running)return alert('Stop the treadmill before creating a new program.');
+ selectedId=null;
+ $('programName').value='';
+ $('stages').innerHTML='';
+ addStage(5,min);
+ addStage(10,Math.min(min+0.5,max));
+ addStage(5,min);
+ renderPrograms();
+ $('programEditor').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function addStage(duration=5,speed=min){
+ const wrap=document.createElement('div');wrap.className='stage';
+ wrap.innerHTML=`<div class="stagehead"><span class="stageTitle">Stage</span><button type="button" class="small stop removeStage">Remove</button></div><div class="stagegrid"><label class="field"><span>Duration (minutes)</span><input class="duration" type="number" min="1" max="180" step="1" value="${duration}"></label><label class="field"><span>Speed (km/h)</span><input class="stageSpeed" type="number" min="${min}" max="${max}" step="${step}" value="${Number(speed).toFixed(1)}"></label></div>`;
+ wrap.querySelector('.removeStage').onclick=()=>{wrap.remove();renumberStages();};
+ $('stages').appendChild(wrap);renumberStages();
+}
+function renumberStages(){[...$('stages').children].forEach((el,i)=>el.querySelector('.stageTitle').textContent=`Stage ${i+1}`);}
+function readEditor(){
+ const name=$('programName').value.trim();if(!name)throw Error('Enter a program name.');
+ const stages=[...$('stages').children].map((el,i)=>{
+  const duration=Number(el.querySelector('.duration').value),speed=Number(el.querySelector('.stageSpeed').value);
+  if(!Number.isInteger(duration)||duration<1||duration>180)throw Error(`Stage ${i+1}: duration must be 1–180 whole minutes.`);
+  if(!Number.isFinite(speed)||speed<min||speed>max)throw Error(`Stage ${i+1}: speed must be within ${min.toFixed(1)}–${max.toFixed(1)} km/h.`);
+  const snapped=min+Math.round((speed-min)/step)*step;return {minutes:duration,speed:Number(snapped.toFixed(2))};
+ });
+ if(!stages.length)throw Error('Add at least one stage.');
+ return {id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name,stages};
+}
+function totalMinutes(p){return p.stages.reduce((n,s)=>n+s.minutes,0);}
+function selectedProgram(){return selectedId==='__alfa_default_program__'?defaultProgram():(programs.find(p=>p.id===selectedId)||null);}
+function renderPrograms(){
+ const list=$('programList');list.innerHTML='';
+ const d=defaultProgram();
+ const defaultEl=document.createElement('div');defaultEl.className='program';
+ const defaultDesc=d.stages.map((s,i)=>`Stage ${i+1}: ${s.minutes} min · ${Number(s.speed).toFixed(1)} km/h`).join(' | ');
+ defaultEl.innerHTML=`<b></b><p></p><div class="row wrap"><button class="small chooseDefault">Select</button><button class="small secondary newProgram">＋ New</button></div>`;
+ defaultEl.querySelector('b').textContent=d.name;
+ defaultEl.querySelector('p').textContent=`${totalMinutes(d)} min · ${d.stages.length} stages · ${defaultDesc}`;
+ defaultEl.querySelector('.chooseDefault').onclick=()=>{
+  selectedId=d.id;
+  renderPrograms();
+  $('selectedProgramPanel').scrollIntoView({behavior:'smooth',block:'start'});
+ };
+ defaultEl.querySelector('.newProgram').onclick=openNewProgram;
+ list.appendChild(defaultEl);
+ if(!programs.length){
+  const empty=document.createElement('p');empty.className='note';
+  empty.textContent='No additional saved programs yet. Use New to create one.';
+  list.appendChild(empty);
+ }
+ programs.forEach(p=>{
+  const el=document.createElement('div');el.className='program';
+  const desc=p.stages.map((s,i)=>`Stage ${i+1}: ${s.minutes} min · ${Number(s.speed).toFixed(1)} km/h`).join(' | ');
+  el.innerHTML=`<b></b><p></p><div class="row wrap"><button class="small choose">Select</button><button class="small secondary edit">Edit</button><button class="small stop delete">Delete</button></div>`;
+  el.querySelector('b').textContent=p.name;el.querySelector('p').textContent=`${totalMinutes(p)} min · ${p.stages.length} stages · ${desc}`;
+  el.querySelector('.choose').onclick=()=>{
+   selectedId=p.id;
+   renderPrograms();
+   $('selectedProgramPanel').scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  el.querySelector('.edit').onclick=()=>{
+   if(running)return alert('Stop the treadmill before editing a program.');
+   $('programName').value=p.name;
+   $('stages').innerHTML='';
+   p.stages.forEach(s=>addStage(s.minutes,s.speed));
+   selectedId=p.id;
+   renderPrograms();
+   $('programEditor').scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  el.querySelector('.delete').onclick=()=>{if(running)return alert('Stop the treadmill before deleting a program.');if(confirm(`Delete "${p.name}"?`)){programs=programs.filter(x=>x.id!==p.id);if(selectedId===p.id)selectedId=null;persist();renderPrograms();}};
+  list.appendChild(el);
+ });
+ const p=selectedProgram();
+ $('selectedProgramName').textContent=p?p.name:'No program selected.';
+ $('selectedProgramDetails').textContent=p?`${totalMinutes(p)} minutes · ${p.stages.length} stages. ${p.stages.map((s,i)=>`Stage ${i+1}: ${s.minutes} min at ${Number(s.speed).toFixed(1)} km/h`).join(' → ')}`:'Select a program from Saved Programs.';
+ controls();
+}
+function saveProgram(){
+ try{
+ if(running)throw Error('Stop the treadmill before saving or changing programs.');
+ const p=readEditor(),old=programs.findIndex(x=>x.id===selectedId);
+ if(old>=0){p.id=selectedId;programs[old]=p;}else programs.push(p);
+ selectedId=p.id;persist();renderPrograms();alert('Program saved on this phone.');
+ }catch(e){alert(e.message);}
+}
+async function waitForConsoleReady(startType='saved program'){
+ const waitLimit=10000,pollEvery=200;
+ const startLabel=startType==='manual control'?'Manual START':'START PROGRAM';
+ $('programProgress').textContent='Checking treadmill console…';
+ log(`Console readiness check started for ${startType}.`);
+ // Always establish a new baseline and require a notification after the
+ // user's wake-up confirmation. Old/recent notifications cannot bypass it.
+ const baseline=dataNotificationCount;
+ const wakePrompt=confirm(
+  'CONSOLE WAKE-UP CHECK — '+startLabel+'\n\n'+
+  'If the treadmill display is asleep, press any physical button on the console now.\n\n'+
+  'When the display is awake, select OK. The app will wait for a NEW treadmill data notification.\n\n'+
+  'The belt will NOT be started by this check.'
+ );
+ if(!wakePrompt){
+  $('programProgress').textContent='Start cancelled. Console wake-up check was cancelled.';
+  log('Console wake-up check cancelled; no start command was sent.');
+  return false;
+ }
+ const started=Date.now();
+ while(Date.now()-started<waitLimit){
+  if(dataNotificationCount>baseline && lastDataNotificationAt>=started){
+   $('programProgress').textContent='Console communication detected. Preparing to start…';
+   log('Fresh Treadmill Data received after the console wake-up check.');
+   return true;
+  }
+  await new Promise(resolve=>setTimeout(resolve,pollEvery));
+ }
+ $('programProgress').textContent='No fresh treadmill data received. Start cancelled.';
+ alert('No fresh treadmill data was received. The treadmill was NOT started. Wake the console using a physical button and try again.');
+ log('Console wake-up check timed out; no START command was sent.');
+ return false;
+}
+
+async function waitForBeltMoving(timeout=10000){
+ const started=Date.now();
+ const baseline=lastSpeedNotificationAt;
+ while(Date.now()-started<timeout){
+  if(lastSpeedNotificationAt>baseline && liveSnapshot.speed!==null && liveSnapshot.speed>0.5){
+   return true;
+  }
+  await new Promise(resolve=>setTimeout(resolve,200));
+ }
+ return false;
+}
+
+async function runSelected(){
+ const p=selectedProgram();if(!p||running||programBusy)return;
+ if(p.stages.some(s=>s.speed<min||s.speed>max)){alert('This program contains a speed outside the treadmill supported range. Edit it first.');return;}
+ // Do not start the belt until the console is awake and fresh FTMS data arrives.
+ if(!await waitForConsoleReady('saved program'))return;
+ // Program startup is deliberately different from manual startup:
+ // start the belt at minimum speed, verify actual belt movement, preserve
+ // the tested 4-second startup sequence, then apply Stage 1.
+ if(!await beginMotion(min,`${p.name}, Stage 1`,p.name,p.id,totalMinutes(p)))return;
+ try{
+  // beginMotion waits 2 seconds after confirmed belt movement. Wait 2 more
+  // seconds so the established 4-second startup delay has elapsed.
+  await new Promise(resolve=>setTimeout(resolve,2000));
+  await setSpeed(p.stages[0].speed);
+ }catch(e){
+  clearInterval(tick);tick=null;activeProgram=null;programBusy=false;
+  log('Stage 1 speed command failed: '+e.message);
+  alert('Could not apply Stage 1 speed. Use the treadmill physical STOP button if it is still moving.');
+  controls();return;
+ }
+ activeProgram=p;stageIndex=0;stageSeconds=0;stageRemaining=p.stages[0].minutes*60;programBusy=true;
+ $('programProgress').textContent=`${p.name} · Stage 1/${p.stages.length} · ${p.stages[0].minutes}:00 remaining`;
+ log(`Program started: ${p.name}. Stage 1 at ${p.stages[0].speed.toFixed(1)} km/h.`);
+ tick=setInterval(programTick,1000);controls();
+}
+async function programTick(){
+ if(!activeProgram||!running)return;
+ stageRemaining--;
+ const p=activeProgram;
+ $('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length} · ${timeFmt(stageRemaining)} remaining`;
+ if(stageRemaining>0)return;
+ if(stageIndex>=p.stages.length-1){
+  clearInterval(tick);tick=null;
+  try{stopCommandPending=true;await command(8,[1]);running=false;activeProgram=null;programBusy=false;finishWorkout('All program stages completed','Completed');await releaseWakeLock();$('programProgress').textContent=`Completed: ${p.name}. Treadmill stopped.`;log(`Program completed: ${p.name}. Workout saved.`);controls();}
+  catch(e){log('Program finished but STOP was not confirmed: '+e.message);alert('Program time completed, but STOP was not confirmed. Use the physical STOP button immediately.');controls();}finally{stopCommandPending=false;}
+  return;
+ }
+ stageIndex++;const s=p.stages[stageIndex];stageRemaining=s.minutes*60;
+ try{await setSpeed(s.speed);log(`Stage ${stageIndex+1}/${p.stages.length}: ${s.minutes} min at ${s.speed.toFixed(1)} km/h.`);$('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length} · ${timeFmt(stageRemaining)} remaining`;}
+ catch(e){clearInterval(tick);tick=null;log('Automatic speed change failed: '+e.message);alert('Automatic speed change failed. Stop the treadmill using its physical STOP button if it is still moving.');controls();}
+}
+const navButtons=[...document.querySelectorAll('.quicknav [data-go]')];
+const connectNav=navButtons.find(b=>b.dataset.go==='connection');
+function setConnectionNav(connected){
+ if(!connectNav)return;
+ connectNav.classList.toggle('connected',connected);
+ connectNav.textContent=connected?'Connected':'Connect';
+ connectNav.setAttribute('aria-label',connected?'Treadmill connected':'Connect treadmill');
+}
+function setActiveNav(id){
+ navButtons.forEach(b=>{
+  const active=b.dataset.go===id;
+  b.classList.toggle('active',active);
+  if(active)b.setAttribute('aria-current','location');
+  else b.removeAttribute('aria-current');
+ });
+}
+navButtons.forEach(b=>b.addEventListener('click',()=>{
+ setActiveNav(b.dataset.go);
+ $(b.dataset.go).scrollIntoView({behavior:'smooth',block:'start'});
+}));
+$('clearWorkoutHistory').onclick=()=>{
+ if(activeWorkout)return alert('Stop the current workout before clearing history.');
+ if(!workouts.length)return;
+ if(confirm('Delete all saved workout history from this phone?')){
+  workouts=[];saveWorkouts();renderWorkoutHistory();
+ }
+};
+$('connect').onclick=connect;$('disconnect').onclick=disconnect;$('start').onclick=manualStart;$('stop').onclick=stopMotion;$('manualStop').onclick=stopMotion;
+$('minus').onclick=()=>change(target-step);$('plus').onclick=()=>change(target+step);
+$('addStage').onclick=()=>addStage(5,min);$('saveProgram').onclick=saveProgram;$('runProgram').onclick=runSelected;
+loadPrograms();loadWorkouts();addStage(5,min);addStage(10,Math.min(min+0.5,max));addStage(5,min);renderPrograms();controls();
+})();
+</script></body></html>
