@@ -131,7 +131,10 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #ecgStatus{margin:4px 0 6px;max-height:3.1em;overflow-y:auto;overflow-wrap:anywhere}
 .ecg-caption{margin:5px 0 0;font-size:.72rem}
 #hrAlarmStatus{margin:8px 0}
-.dock-heading.zone-mode{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;align-items:start;gap:6px}
+.dock-heading.zone-mode{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,30%) minmax(0,1fr);align-items:start;gap:6px}
+.dock-heading.zone-mode .dock-action-group{justify-self:end}
+.dock-heading.zone-mode .zone-readout{justify-self:stretch;overflow-wrap:anywhere}
+@media(max-width:390px){.dock-heading.zone-mode .zone-pulse strong{font-size:clamp(1.45rem,7.8vw,2rem)}.dock-heading.zone-mode .zone-pulse .heart{font-size:clamp(1.05rem,4.6vw,1.5rem)}.dock-heading.zone-mode .zone-pulse small{font-size:.7rem}}
 .dock-title-group{min-width:0}
 .dock-heading.zone-mode h2{font-size:.78rem;line-height:1.2;margin-bottom:4px}
 .dock-action-group{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
@@ -140,7 +143,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .zone-pulse strong{font-size:2rem;line-height:1.15;font-variant-numeric:tabular-nums}
 .zone-pulse small{color:var(--m)}
 .zone-readout{text-align:center;min-width:0;font-size:1rem;font-weight:800;line-height:1.2}
-.zone-readout small{display:block;color:var(--m);font-size:.76rem;font-weight:500;margin-top:4px;overflow-wrap:anywhere}
+.zone-readout small{display:block;color:var(--t);font-size:1rem;font-weight:600;line-height:1.2;margin-top:4px;overflow-wrap:anywhere}
 .zone-elapsed{text-align:right;color:var(--t);font-size:.95rem;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
 .zone-elapsed small{display:block;color:var(--m);font-size:.66rem;font-weight:400}
 #zoneCanvas,#savedZoneCanvas{display:block;width:100%;height:clamp(170px,32dvh,275px);background:#0b1524;border:1px solid var(--line);border-radius:9px;touch-action:pan-y;cursor:grab}
@@ -165,7 +168,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-22-v2">
+<meta name="alfa-pwa-version" content="2026-12-22-v3">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -2130,7 +2133,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v2' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v3' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
