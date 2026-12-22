@@ -1,5 +1,5 @@
 // ALFA SPORTS offline shell. Increment VERSION for every release.
-const VERSION = '2026-12-22-v1';
+const VERSION = '2026-12-22-v2';
 const ROOT = self.registration.scope;
 const PREFIX = 'alfa-ftms:' + ROOT + ':';
 const CACHE = PREFIX + VERSION;
@@ -9,6 +9,10 @@ self.addEventListener('install', event => {
  event.waitUntil((async()=>{
   const cache = await caches.open(CACHE);
   await cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})));
+  const shell=await cache.match(HOME);
+  if(!shell||!(await shell.text()).includes('name="alfa-pwa-version" content="'+VERSION+'"')){
+   await caches.delete(CACHE);throw Error('HTML version does not match the PWA release');
+  }
   await self.skipWaiting();
  })());
 });

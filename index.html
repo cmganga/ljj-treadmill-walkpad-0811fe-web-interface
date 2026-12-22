@@ -131,19 +131,32 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #ecgStatus{margin:4px 0 6px;max-height:3.1em;overflow-y:auto;overflow-wrap:anywhere}
 .ecg-caption{margin:5px 0 0;font-size:.72rem}
 #hrAlarmStatus{margin:8px 0}
-.zone-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
-.zone-pulse{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.dock-heading.zone-mode{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;align-items:start;gap:6px}
+.dock-title-group{min-width:0}
+.dock-heading.zone-mode h2{font-size:.78rem;line-height:1.2;margin-bottom:4px}
+.dock-action-group{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.zone-pulse{display:flex;align-items:baseline;gap:3px;white-space:nowrap}
 .zone-pulse .heart{color:#f47786;font-size:1.65rem;align-self:center}
 .zone-pulse strong{font-size:2rem;line-height:1.15;font-variant-numeric:tabular-nums}
 .zone-pulse small{color:var(--m)}
-.zone-readout{text-align:right;min-width:0;font-size:.83rem;font-weight:700}
-.zone-readout small{display:block;color:var(--m);font-weight:400}
-#zoneCanvas{display:block;width:100%;height:clamp(170px,32dvh,275px);background:#0b1524;border:1px solid var(--line);border-radius:9px;touch-action:pan-y;cursor:grab}
+.zone-readout{text-align:center;min-width:0;font-size:1rem;font-weight:800;line-height:1.2}
+.zone-readout small{display:block;color:var(--m);font-size:.76rem;font-weight:500;margin-top:4px;overflow-wrap:anywhere}
+.zone-elapsed{text-align:right;color:var(--t);font-size:.95rem;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
+.zone-elapsed small{display:block;color:var(--m);font-size:.66rem;font-weight:400}
+#zoneCanvas,#savedZoneCanvas{display:block;width:100%;height:clamp(170px,32dvh,275px);background:#0b1524;border:1px solid var(--line);border-radius:9px;touch-action:pan-y;cursor:grab}
 #zoneCanvas:active{cursor:grabbing}
 .zone-scroll-controls{display:flex;align-items:center;gap:8px;margin:5px 0 0}
 .zone-scroll-controls input[type=range]{flex:1;min-width:0;margin:4px 0;accent-color:var(--g)}
 .zone-scroll-controls button{flex:none;min-height:29px;padding:4px 9px}
 .zone-plot-note{margin:4px 0 0;color:var(--m);font-size:.69rem}
+#zoneSavePlot{background:var(--g);color:#06271c}
+#zoneSaveStatus{margin:3px 0 0;font-size:.69rem;color:var(--g)}
+#zoneSaveStatus[data-error="true"]{color:#ffd166}
+.saved-zone-library{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.saved-zone-library summary{cursor:pointer;font-weight:700}
+.saved-zone-library select{margin:8px 0}
+#savedZoneCanvas{height:clamp(170px,32dvh,275px);cursor:default;touch-action:auto}
+.saved-zone-library .zone-scroll-controls button{min-height:36px}
 .wake-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px;font-size:.72rem}
 .wake-row button{flex:none;min-height:28px;padding:4px 8px;font-size:.72rem}
 #wakeState{color:var(--m);overflow-wrap:anywhere}
@@ -152,6 +165,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
 </style>
+<meta name="alfa-pwa-version" content="2026-12-22-v2">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -165,7 +179,11 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
  <button type="button" data-go="manualControls">Manual control</button>
 </nav>
 <section class="panel live-dock" id="liveData">
-<div class="hr-heading dock-heading"><h2 id="liveDisplayTitle">Live workout data</h2><button id="dockViewToggle" class="small secondary" type="button" aria-controls="workoutDataView hrEcgView hrZoneView" aria-label="Switch to Live ECG">Live ECG</button></div>
+<div class="hr-heading dock-heading" id="dockDisplayHeading">
+ <div class="dock-title-group"><h2 id="liveDisplayTitle">Live workout data</h2><div class="zone-pulse" id="zonePulse" hidden><span class="heart" aria-hidden="true">♥</span><strong id="zoneCurrentHr">—</strong><small>bpm</small></div></div>
+ <div class="zone-readout" id="zoneReadout" hidden><span id="zoneCurrentLabel">—</span><small id="zoneCurrentName">Waiting for sensor</small></div>
+ <div class="dock-action-group"><button id="dockViewToggle" class="small secondary" type="button" aria-controls="workoutDataView hrEcgView hrZoneView" aria-label="Switch to Live ECG">Live ECG</button><div id="zoneElapsed" class="zone-elapsed" hidden><small>Treadmill time</small><span id="zoneElapsedValue">—</span></div></div>
+</div>
 <div id="wakeRow" class="wake-row" hidden><span id="wakeState" role="status">Screen: checking</span><button id="wakeRetry" type="button" class="small secondary">Keep awake</button></div>
 <p id="wakeDetail" hidden></p>
 <div id="workoutDataView">
@@ -189,13 +207,10 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
   <p class="note ecg-caption">Raw ECG · 130 Hz · last 6 seconds · motion may distort trace · not for diagnosis</p>
  </div>
  <div id="hrZoneView" hidden>
-  <div class="zone-summary">
-   <div class="zone-pulse"><span class="heart" aria-hidden="true">♥</span><strong id="zoneCurrentHr">—</strong><small>bpm</small></div>
-   <div class="zone-readout"><span id="zoneCurrentLabel">Waiting for sensor</span><small id="zonePercent">— % of reference</small></div>
-  </div>
   <canvas id="zoneCanvas" aria-label="Live heart rate in beats per minute plotted over time with colored heart rate zones Z0 through Z5"></canvas>
-  <div class="zone-scroll-controls"><input id="zoneTimeline" type="range" min="0" max="0" step="1" value="0" disabled aria-label="Scroll heart rate timeline"><button id="zoneGoLive" type="button" class="small secondary" disabled>Live</button></div>
+  <div class="zone-scroll-controls"><input id="zoneTimeline" type="range" min="0" max="0" step="1" value="0" disabled aria-label="Scroll heart rate timeline"><button id="zoneSavePlot" type="button" class="small" disabled>Save</button></div>
   <p class="zone-plot-note" id="zonePlotNote">Swipe chart or drag slider · elapsed time · gaps = missing data</p>
+  <p id="zoneSaveStatus" role="status" hidden></p>
 
  </div>
 </section>
@@ -242,6 +257,17 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
   <button type="button" id="clearWorkoutHistory" class="small secondary">Clear history</button>
  </div>
  <div id="workoutHistoryList"><p class="note">No final data saved yet.</p></div>
+ <details class="saved-zone-library" id="savedZoneLibrary">
+  <summary>Saved heart rate plots</summary>
+  <p id="savedZoneStatus" class="note" role="status">No plots saved yet.</p>
+  <select id="savedZoneSelect" aria-label="Choose a saved heart rate plot" hidden></select>
+  <div id="savedZoneView" hidden>
+   <p class="note" id="savedZoneInfo"></p>
+   <canvas id="savedZoneCanvas" aria-label="Saved heart rate plot with colored zones"></canvas>
+   <div class="zone-scroll-controls"><input id="savedZoneTimeline" type="range" min="0" max="0" value="0" step="1" aria-label="Scroll saved heart rate timeline"><button id="savedZoneExport" class="small secondary" type="button">CSV</button><button id="savedZoneDelete" class="small secondary" type="button">Delete</button></div>
+   <p class="zone-plot-note" id="savedZonePlotNote"></p>
+  </div>
+ </details>
 </section>
 
 <section class="panel" id="selectedProgramPanel">
@@ -316,10 +342,12 @@ let hrAlarm={enabled:false,low:null,high:null},hrAlarmSide='',hrAlarmCount=0,hrA
 const ZONE_REFERENCE_MAX=166;
 const ZONE_BOUNDARIES=Object.freeze([83,100,117,133,150,166]);
 let hrAlarmAudio=null,hrView='data';
-// Full sensor-session timeline, held only in RAM. Never part of saved workout history.
+// Live HR timeline in RAM; explicit Save archives it separately from workout history.
 const ZONE_WINDOW_MS=300000,ZONE_GAP_MS=2000; // Never join readings across a data gap > 2 seconds.
 let zoneSamples=[],zoneBreak=true,zoneGraphFrame=0,zoneFollowLive=true,zoneOffset=0,zoneDrag=null,zoneLayout=null;
 let zoneSessionStart=null,zoneSessionEnd=null;
+let zoneSaving=false,zoneSaveNoticeTimer=null,zoneDbPromise=null,savedZonePlot=null,savedZoneOffset=0,savedZoneSelectionToken=0;
+const ZONE_DB='alfaSportsHrPlots_v1';
 const ZONE_COLORS=['#a78bfa','#c1cbd2','#4cc9e8','#70ce54','#f9c64e','#f35c8c'];
 const ZONE_ZERO_MIN=60; // Custom display band, not a clinical threshold.
 function beginZoneMonitoring(at=Date.now()){
@@ -357,10 +385,10 @@ function setZoneOffset(offset){
  zoneFollowLive=zoneOffset>=b.maxOffset-.5;
  queueZoneDraw();
 }
-function zoneSampleIndex(at,upper=false){
- let lo=0,hi=zoneSamples.length;
+function zoneSampleIndex(at,upper=false,samples=zoneSamples){
+ let lo=0,hi=samples.length;
  while(lo<hi){
-  const mid=lo+Math.floor((hi-lo)/2),t=zoneSamples[mid].at;
+  const mid=lo+Math.floor((hi-lo)/2),t=samples[mid].at;
   if(t<at||(upper&&t===at))lo=mid+1;else hi=mid;
  }
  return lo;
@@ -385,31 +413,34 @@ function queueZoneDraw(){
 }
 function drawZonePlot(){
  const c=$('zoneCanvas');if(hrView!=='zones'||!c.clientWidth||!c.clientHeight)return;
- const dpr=Math.min(window.devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
- if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
- const ctx=c.getContext('2d');if(!ctx)return;
- ctx.setTransform(c.width/w,0,0,c.height/h,0,0);ctx.clearRect(0,0,w,h);
  const now=Date.now(),bounds=zoneTimelineBounds(now),{first,windowMs,maxOffset}=bounds;
  updateZoneReadout(now);
  if(zoneFollowLive)zoneOffset=maxOffset;else zoneOffset=Math.min(zoneOffset,maxOffset);
- const startAt=first+zoneOffset,endAt=startAt+windowMs;
- // Binary-search only the visible window; canvas dimensions never grow with time.
- const from=zoneSampleIndex(startAt),to=zoneSampleIndex(endAt,true);
- const visible=zoneSamples.slice(from,to);
- const segments=zoneSamples.slice(Math.max(0,from-1),Math.min(zoneSamples.length,to+1));
- const left=34,right=w-27,top=15,bottom=h-25,pw=right-left,ph=bottom-top;
- if(pw<40||ph<40)return;
- zoneLayout={windowMs,pw};
  const slider=$('zoneTimeline'),sliderMax=Math.ceil(maxOffset/1000);
  slider.max=String(sliderMax);slider.value=String(zoneFollowLive?sliderMax:Math.min(sliderMax,Math.round(zoneOffset/1000)));
  slider.disabled=maxOffset<=0;
  slider.setAttribute('aria-valuetext',zoneTimeLabel(zoneOffset)+' elapsed');
- $('zoneGoLive').disabled=zoneFollowLive;
+ $('zoneSavePlot').disabled=zoneSaving||!zoneSamples.length;
  $('zonePlotNote').textContent=(zoneFollowLive?(zoneReadingFresh(now)?'Live · ':heartMonitoringWanted()?'Waiting for data · ':'Sensor disconnected · '):'Review · ')+zoneTimeLabel(zoneOffset)+'–'+zoneTimeLabel(Math.min(bounds.duration,zoneOffset+windowMs))+' / '+zoneTimeLabel(bounds.duration)+' · Swipe or drag slider';
+ const current=zoneFollowLive&&zoneReadingFresh(now)?classifyHrZone(hrValue):null;
+ const layout=paintZonePlot(c,zoneSamples,first,windowMs,zoneOffset,current,!!current&&now-hrLastAt<=ZONE_GAP_MS);
+ if(layout)zoneLayout=layout;
+}
+function paintZonePlot(c,samples,first,windowMs,offsetMs,current=null,markLive=false){
+ if(!c.clientWidth||!c.clientHeight)return;
+ const dpr=Math.min(window.devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
+ if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+ const ctx=c.getContext('2d');if(!ctx)return;
+ ctx.setTransform(c.width/w,0,0,c.height/h,0,0);ctx.clearRect(0,0,w,h);
+ const startAt=first+offsetMs,endAt=startAt+windowMs;
+ const from=zoneSampleIndex(startAt,false,samples),to=zoneSampleIndex(endAt,true,samples);
+ const visible=samples.slice(from,to);
+ const segments=samples.slice(Math.max(0,from-1),Math.min(samples.length,to+1));
+ const left=34,right=w-27,top=15,bottom=h-25,pw=right-left,ph=bottom-top;
+ if(pw<40||ph<40)return;
  const [lo,hi]=zonePlotDomain(segments);
  const y=bpm=>bottom-(bpm-lo)/(hi-lo)*ph;
  const x=at=>left+(at-startAt)/windowMs*pw;
- const current=zoneFollowLive&&zoneReadingFresh(now)?classifyHrZone(hrValue):null;
  ctx.font='10px system-ui';ctx.textBaseline='middle';ctx.textAlign='right';
  function horizontal(bpm,label){
   const py=y(bpm);if(py<top-.1||py>bottom+.1)return;
@@ -443,9 +474,9 @@ function drawZonePlot(){
  ctx.strokeStyle='#40516b';ctx.lineWidth=1;ctx.strokeRect(left,top,pw,ph);
  // Elapsed-time labels stay fixed to the sensor timeline while scrolling.
  const tickMs=windowMs<=60000?15000:windowMs<=180000?30000:60000;
- const tickStart=Math.ceil(zoneOffset/tickMs)*tickMs;
- for(let offset=tickStart;offset<=zoneOffset+windowMs+.1;offset+=tickMs){
-  const px=left+(offset-zoneOffset)/windowMs*pw;
+ const tickStart=Math.ceil(offsetMs/tickMs)*tickMs;
+ for(let offset=tickStart;offset<=offsetMs+windowMs+.1;offset+=tickMs){
+  const px=left+(offset-offsetMs)/windowMs*pw;
   ctx.strokeStyle='#35465a';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(px,top);ctx.lineTo(px,bottom);ctx.stroke();
   ctx.textAlign=px-left<20?'left':right-px<20?'right':'center';
   ctx.fillStyle='#c0cfdf';ctx.font='10px system-ui';ctx.fillText(zoneTimeLabel(offset),px,bottom+13);
@@ -470,15 +501,145 @@ function drawZonePlot(){
   }
  }
  // Mark only a live reading, never a stale or fabricated value.
- if(zoneFollowLive&&prev&&prev===zoneSamples[zoneSamples.length-1]&&zoneReadingFresh(now)&&now-prev.at<=ZONE_GAP_MS){
+ if(markLive&&prev&&prev===samples[samples.length-1]){
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(Math.max(left+2,Math.min(right-2,x(prev.at))),y(prev.bpm),3,0,Math.PI*2);ctx.fill();
  }
  ctx.restore();
  if(!visible.length){
   ctx.fillStyle='#b5bfcd';ctx.textAlign='center';ctx.font='12px system-ui';
-  ctx.fillText(zoneSamples.length?'No readings in this interval':'Waiting for heart rate readings',left+pw/2,top+ph/2);
+  ctx.fillText(samples.length?'No readings in this interval':'Waiting for heart rate readings',left+pw/2,top+ph/2);
+ }
+ return {windowMs,pw};
+}
+function openZoneDb(){
+ if(zoneDbPromise)return zoneDbPromise;
+ zoneDbPromise=new Promise((resolve,reject)=>{
+  if(!window.indexedDB){reject(Error('Local plot storage unavailable'));return;}
+  const request=indexedDB.open(ZONE_DB,1);
+  request.onupgradeneeded=()=>{
+   const db=request.result;
+   db.createObjectStore('plots',{keyPath:'id'});
+   db.createObjectStore('summaries',{keyPath:'id'});
+  };
+  request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>{db.close();zoneDbPromise=null;};resolve(db);};
+  request.onerror=()=>reject(request.error||Error('Plot storage could not be opened'));
+  request.onblocked=()=>reject(Error('Plot storage blocked by another open app window'));
+ }).catch(e=>{zoneDbPromise=null;throw e;});
+ return zoneDbPromise;
+}
+async function zoneDbTransaction(stores,mode,operation){
+ const db=await openZoneDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(stores,mode);
+  let request;
+  tx.oncomplete=()=>resolve(request?.result);
+  tx.onabort=()=>reject(tx.error||request?.error||Error('Plot storage transaction cancelled'));
+  tx.onerror=()=>{}; // The abort event reports the transaction failure.
+  try{request=operation(tx);}catch(e){try{tx.abort();}catch(_){}reject(e);}
+ });
+}
+function setZoneSaveStatus(message,error=false){
+ clearTimeout(zoneSaveNoticeTimer);
+ const el=$('zoneSaveStatus');
+ el.textContent=message;el.dataset.error=String(error);el.hidden=!message;
+ if(message&&!error)zoneSaveNoticeTimer=setTimeout(()=>{el.hidden=true;},6000);
+}
+async function saveZonePlot(){
+ if(zoneSaving||!zoneSamples.length||zoneSessionStart===null)return;
+ // Freeze the complete plot at the Save tap, not just the visible 5-minute window.
+ const original=zoneSamples, count=original.length, bounds=zoneTimelineBounds();
+ const cutAt=bounds.last, first=bounds.first, samples=original.slice(0,count);
+ const metadata={id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2),startAt:first,endAt:cutAt,count};
+ zoneSaving=true;$('zoneSavePlot').disabled=true;$('zoneSavePlot').textContent='Saving…';
+ setZoneSaveStatus('');
+ try{
+  await zoneDbTransaction(['plots','summaries'],'readwrite',tx=>{
+   tx.objectStore('plots').add({...metadata,samples});
+   return tx.objectStore('summaries').add(metadata);
+  });
+  // Commit succeeded. Preserve any new readings that arrived during the write.
+  // If sensor selection reset the timeline meanwhile, do not modify that new timeline.
+  if(zoneSamples===original){
+   const tail=original.slice(count);
+   if(tail.length)tail[0]={...tail[0],breakBefore:true};
+   const continueMonitoring=heartMonitoringWanted()||tail.length>0;
+   zoneSamples=tail;zoneSessionStart=continueMonitoring?cutAt:null;
+   zoneSessionEnd=continueMonitoring?Math.max(cutAt,tail[tail.length-1]?.at??cutAt,zoneSessionEnd??cutAt):null;
+   zoneBreak=tail.length?zoneBreak:true;
+   zoneFollowLive=true;zoneOffset=0;zoneDrag=null;zoneLayout=null;
+  }
+  setZoneSaveStatus('Plot saved · Find it in Final data. New plot started.');
+  if($('savedZoneLibrary').open)void refreshSavedZonePlots(metadata.id);
+ }catch(e){
+  // Keep the full original live trace on failure; nothing has been discarded.
+  setZoneSaveStatus('Save failed: '+(e.message||'Local storage unavailable')+'. Plot retained.',true);
+ }finally{
+  zoneSaving=false;$('zoneSavePlot').textContent='Save';$('zoneSavePlot').disabled=!zoneSamples.length;queueZoneDraw();
  }
 }
+async function refreshSavedZonePlots(preferredId){
+ try{
+  const items=await zoneDbTransaction(['summaries'],'readonly',tx=>tx.objectStore('summaries').getAll());
+  items.sort((a,b)=>b.endAt-a.endAt);
+  const select=$('savedZoneSelect'),wanted=preferredId||select.value;
+  select.replaceChildren();
+  for(const m of items){
+   const option=document.createElement('option');option.value=m.id;
+   option.textContent=new Date(m.startAt).toLocaleString()+' · '+zoneTimeLabel(m.endAt-m.startAt);
+   select.appendChild(option);
+  }
+  select.hidden=!items.length;
+  $('savedZoneStatus').textContent=items.length?items.length+' saved plot'+(items.length===1?'':'s'):'No plots saved yet.';
+  if(items.length){
+   select.value=items.some(m=>m.id===wanted)?wanted:items[0].id;
+   await loadSavedZonePlot(select.value);
+  }else{savedZoneSelectionToken++;savedZonePlot=null;$('savedZoneView').hidden=true;}
+ }catch(e){$('savedZoneStatus').textContent='Cannot read saved plots: '+(e.message||e);}
+}
+async function loadSavedZonePlot(id){
+ const token=++savedZoneSelectionToken;
+ $('savedZoneView').hidden=true;
+ try{
+  const record=await zoneDbTransaction(['plots'],'readonly',tx=>tx.objectStore('plots').get(id));
+  if(token!==savedZoneSelectionToken)return;
+  if(!record)throw Error('Plot no longer exists');
+  savedZonePlot=record;savedZoneOffset=0;
+  $('savedZoneInfo').textContent=new Date(record.startAt).toLocaleString()+' · '+record.count+' readings · '+zoneTimeLabel(record.endAt-record.startAt);
+  $('savedZoneView').hidden=false;
+  requestAnimationFrame(drawSavedZonePlot);
+ }catch(e){if(token===savedZoneSelectionToken){savedZonePlot=null;$('savedZoneStatus').textContent='Cannot open plot: '+(e.message||e);}}
+}
+function savedZoneBounds(){
+ const duration=Math.max(0,savedZonePlot.endAt-savedZonePlot.startAt);
+ const windowMs=Math.min(ZONE_WINDOW_MS,Math.max(60000,Math.ceil(duration/60000)*60000));
+ return {duration,windowMs,maxOffset:Math.max(0,duration-windowMs)};
+}
+function drawSavedZonePlot(){
+ if(!savedZonePlot||!$('savedZoneLibrary').open)return;
+ const {duration,windowMs,maxOffset}=savedZoneBounds();
+ savedZoneOffset=Math.max(0,Math.min(maxOffset,savedZoneOffset));
+ const slider=$('savedZoneTimeline');
+ slider.max=String(Math.ceil(maxOffset/1000));
+ slider.value=String(Math.min(Number(slider.max),Math.round(savedZoneOffset/1000)));slider.disabled=maxOffset<=0;
+ $('savedZonePlotNote').textContent=zoneTimeLabel(savedZoneOffset)+'–'+zoneTimeLabel(Math.min(duration,savedZoneOffset+windowMs))+' / '+zoneTimeLabel(duration)+' · Gaps = missing data';
+ paintZonePlot($('savedZoneCanvas'),savedZonePlot.samples,savedZonePlot.startAt,windowMs,savedZoneOffset);
+}
+function exportSavedZonePlot(){
+ const record=savedZonePlot;if(!record)return;
+ const lines=['timestamp,elapsed_seconds,bpm,break_before'];
+ for(const sample of record.samples)lines.push(new Date(sample.at).toISOString()+','+((sample.at-record.startAt)/1000).toFixed(3)+','+sample.bpm+','+(sample.breakBefore?1:0));
+ const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='ALFA_HR_'+new Date(record.startAt).toISOString().replace(/[:.]/g,'-')+'.csv';document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+async function deleteSavedZonePlot(){
+ const record=savedZonePlot;if(!record||!confirm('Delete this saved heart rate plot? Workout history will not be affected.'))return;
+ try{
+  await zoneDbTransaction(['plots','summaries'],'readwrite',tx=>{tx.objectStore('plots').delete(record.id);return tx.objectStore('summaries').delete(record.id);});
+  await refreshSavedZonePlots();
+ }catch(e){$('savedZoneStatus').textContent='Delete failed: '+(e.message||e);}
+}
+
 let ecgCp=null,ecgData=null,ecgCpHandler=null,ecgDataHandler=null,ecgPending=null;
 let ecgBusy=false,ecgStreaming=false,ecgGeneration=0,ecgBuffer=[],ecgLastFrameAt=0,ecgLastTimestamp=null,ecgDrawFrame=0;
 let dataHandler=null,deviceDisconnectHandler=null,disconnectCooldownUntil=0,disconnectInProgress=false;
@@ -643,17 +804,20 @@ function hrStatus(message,style=''){
 }
 function classifyHrZone(bpm){
  if(!Number.isFinite(bpm)||bpm<=0)return null;
- const percent=bpm*100/ZONE_REFERENCE_MAX;
  const zone=bpm<ZONE_ZERO_MIN?-1:bpm<ZONE_BOUNDARIES[0]?0:bpm>ZONE_REFERENCE_MAX?6:Math.min(5,ZONE_BOUNDARIES.filter(v=>bpm>=v).length);
- return {percent,zone};
+ return {zone};
 }
 function updateZoneReadout(now=Date.now()){
  const bpm=zoneReadingFresh(now)?hrValue:null;
  $('zoneCurrentHr').textContent=bpm??'—';
  const result=classifyHrZone(bpm);
  const names=['Resting','Low intensity','Weight control','Aerobic','Anaerobic','Maximum'];
- $('zoneCurrentLabel').textContent=!result?(heartMonitoringWanted()?'Waiting for data':'Sensor disconnected'):result.zone===-1?'Below Z0':result.zone===6?'Above Z5':'Zone '+result.zone+' · '+names[result.zone];
- $('zonePercent').textContent=result?result.percent.toFixed(1)+'% of 166 bpm':'— % of reference';
+ $('zoneCurrentLabel').textContent=!result?'—':result.zone===-1?'Below Z0':result.zone===6?'Above Z5':'Zone '+result.zone;
+ $('zoneCurrentName').textContent=!result?(heartMonitoringWanted()?'Waiting for data':'Sensor disconnected'):result.zone===-1?'Below range':result.zone===6?'Above range':names[result.zone];
+ $('zoneCurrentLabel').style.color=result&&result.zone>=0&&result.zone<=5?ZONE_COLORS[result.zone]:'';
+ const elapsedAvailable=hrView==='zones'&&!!server?.connected&&Number.isFinite(lastParsedElapsed);
+ $('zoneElapsed').hidden=!elapsedAvailable;
+ $('zoneElapsedValue').textContent=elapsedAvailable?timeFmt(lastParsedElapsed):'—';
 }
 function renderHrZones(){updateZoneReadout();queueZoneDraw();}
 function renderHrStats(){
@@ -910,6 +1074,10 @@ function toggleHrView(){
  $('workoutDataView').hidden=hrView!=='data';
  $('hrEcgView').hidden=!showEcg;
  $('hrZoneView').hidden=hrView!=='zones';
+ $('dockDisplayHeading').classList.toggle('zone-mode',hrView==='zones');
+ $('zonePulse').hidden=hrView!=='zones';
+ $('zoneReadout').hidden=hrView!=='zones';
+ if(hrView!=='zones')$('zoneElapsed').hidden=true;
  $('liveDisplayTitle').textContent={data:'Live workout data',ecg:'Live ECG',zones:'Heart rate zones'}[hrView];
  const next={data:'Live ECG',ecg:'HR zones',zones:'Live data'}[hrView];
  $('dockViewToggle').textContent=next;
@@ -1093,6 +1261,7 @@ function parseData(v){
  if(t!==null){
   if(lastParsedElapsed!==null&&t>lastParsedElapsed)lastMotionProgressAt=now;
   lastParsedElapsed=t;
+  if(hrView==='zones')updateZoneReadout(now);
   $('time').textContent=`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;liveSnapshot.elapsed=t;
  }
  if(s!==null){
@@ -1418,6 +1587,7 @@ async function connect(reuse=false){
   server=await dev.gatt.connect();svc=await server.getPrimaryService(U.svc);
   beltStateKnown=false;treadmillMoving=false;beltStateChecking=true;lastSpeedNotificationAt=0;
   lastParsedDistance=null;lastParsedElapsed=null;lastMotionProgressAt=0;
+  if(hrView==='zones')updateZoneReadout();
   data=await svc.getCharacteristic(U.data);cp=await svc.getCharacteristic(U.cp);
   cp.addEventListener('characteristicvaluechanged',response);await cp.startNotifications();
   dataHandler=e=>{
@@ -1474,6 +1644,7 @@ function disconnected(){
  if(dev&&deviceDisconnectHandler)dev.removeEventListener('gattserverdisconnected',deviceDisconnectHandler);
  dev=null;server=null;svc=null;data=null;cp=null;dataHandler=null;deviceDisconnectHandler=null;
  beltStateKnown=false;treadmillMoving=false;beltStateChecking=false;motionStarting=false;stopCommandPending=false;
+ if(hrView==='zones')updateZoneReadout();
  status('Disconnected','bad');
  $('detail').textContent='Bluetooth connection closed. Wait briefly before scanning again.';
  setLiveWorkoutInfo('—',null);
@@ -1912,7 +2083,16 @@ $('zoneTimeline').addEventListener('input',e=>{
  const b=zoneTimelineBounds(),seconds=Number(e.target.value);
  setZoneOffset(seconds>=Number(e.target.max)?b.maxOffset:seconds*1000);
 });
-$('zoneGoLive').onclick=()=>{zoneFollowLive=true;queueZoneDraw();};
+$('zoneSavePlot').onclick=saveZonePlot;
+$('savedZoneLibrary').addEventListener('toggle',()=>{if($('savedZoneLibrary').open)void refreshSavedZonePlots();});
+$('savedZoneSelect').onchange=e=>void loadSavedZonePlot(e.target.value);
+$('savedZoneTimeline').oninput=e=>{
+ if(!savedZonePlot)return;const b=savedZoneBounds(),v=Number(e.target.value);
+ savedZoneOffset=v>=Number(e.target.max)?b.maxOffset:v*1000;drawSavedZonePlot();
+};
+$('savedZoneExport').onclick=exportSavedZonePlot;
+$('savedZoneDelete').onclick=()=>void deleteSavedZonePlot();
+
 const zoneCanvas=$('zoneCanvas');
 zoneCanvas.addEventListener('pointerdown',e=>{
  if(!zoneLayout||zoneTimelineBounds().maxOffset<=0||!e.isPrimary||e.button!==0)return;
@@ -1933,7 +2113,7 @@ $('hrAlarmApply').onclick=applyHrAlarm;
 $('hrAlarmTest').onclick=async()=>{if(await unlockHrAlarm())soundHrAlarm();else $('hrAlarmHelp').textContent='Audio unavailable; check media volume and browser permissions.';};
 $('hrAutoReconnect').onchange=()=>{if($('hrAutoReconnect').checked){hrAutoWanted=!!hrRemembered;if(!hrReady)queueHrRetry();}else{cancelHrRetry();if(!hrReady)finishZoneMonitoring();}void syncWakeLock();queueZoneDraw();};
 try{const limits=JSON.parse(localStorage.getItem('alfaHrLimits')||'{}');$('hrLow').value=limits.low??'';$('hrHigh').value=limits.high??'';}catch(e){}
-window.addEventListener('resize',()=>{queueEcgDraw();queueZoneDraw();});
+window.addEventListener('resize',()=>{queueEcgDraw();queueZoneDraw();if(savedZonePlot&&$('savedZoneLibrary').open)drawSavedZonePlot();});
 setInterval(queueZoneDraw,1000); // redraw only; no periodic sensor or history recording
 $('hrConnect').onclick=()=>connectHr(false);$('hrReconnect').onclick=()=>connectHr(true);$('hrDisconnect').onclick=disconnectHr;
 $('connect').onclick=()=>connect(false);$('reconnect').onclick=()=>connect(true);$('disconnect').onclick=disconnect;$('start').onclick=manualStart;$('stop').onclick=stopMotion;$('manualStop').onclick=stopMotion;
@@ -1950,7 +2130,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v2' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
