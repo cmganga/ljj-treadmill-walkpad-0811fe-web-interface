@@ -1,22 +1,8 @@
-Contenu du dossier à déployer en HTTPS (GitHub Pages, Netlify, etc.) :
-
-  index.html       — l'application
-  manifest.json    — manifest PWA
-  sw.js            — service worker (nécessaire pour l'installation)
-  icon-192.png     — icône 192×192
-  icon-512.png     — icône 512×512
-
-Les 5 fichiers doivent être à la RACINE du dossier servi
-(pas dans un sous-dossier, sinon les chemins relatifs ne fonctionnent pas).
-
-Pour tester en local :
-  python3 -m http.server 8000
-  puis ouvrir http://localhost:8000/
-
-Pour GitHub Pages :
-  1. Créer un repo, uploader les 5 fichiers à la racine
-  2. Settings > Pages > Source : main / root
-  3. Attendre 1 min, ouvrir l'URL https://<vous>.github.io/<repo>/
-
-Pour Netlify Drop :
-  glisser-déposer le dossier entier sur https://app.netlify.com/drop
+ALFA SPORTS offline installation
+1. Stop the treadmill and disconnect sensors. Back up your GitHub repository files.
+2. Upload index.html, sw.js, manifest.json, icon-192.png and icon-512.png into the existing GitHub Pages publishing directory. Keep the same HTTPS origin and project path. Replace old files of the same names. If the previous worker has another filename or a broader scope, inspect it before removing or replacing it; do not clear all site data.
+3. Wait for GitHub Pages deployment. Open the existing project URL online in Chrome. If the old French page appears, try the index.html URL with ?update=1. If still old, unregister the old project worker using desktop Chrome DevTools > Application > Service Workers, without clearing storage. If an old broader worker controls other apps, do not unregister it without checking its impact.
+4. Wait for Offline support active at the bottom. Reload online once and verify ALFA SPORTS and saved programs/history. Optionally use Chrome menu > Add to Home screen / Install app.
+5. Close the page, disable Wi-Fi and mobile data (keep Bluetooth enabled), reopen the same URL or installed app. Verify offline display and saved data. Test Polar, wake lock and treadmill controls with safety key and physical STOP available. Never update/reload during a workout.
+6. For future releases, increment VERSION in sw.js and upload all changed files together. Reopen online, allow update, then reload when idle.
+Limitations: offline storage can be evicted by Android/Chrome; initial installation and updates need internet. Physical Bluetooth and wake lock tests are required. Existing worker filename and scope have not been verified. Do not clear browsing/site data, as it can erase saved workouts and programs.

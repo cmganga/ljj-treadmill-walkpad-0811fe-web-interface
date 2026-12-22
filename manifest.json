@@ -1,26 +1,24 @@
 {
-  "name": "Tapis LJJ",
-  "short_name": "Tapis",
-  "description": "Contrôle tapis de marche LJJ-0811FE via Bluetooth",
-  "start_url": "./",
+  "id": "./",
+  "name": "ALFA SPORTS \u2014 Treadmill Control",
+  "short_name": "ALFA SPORTS",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0f1419",
-  "theme_color": "#0f1419",
-  "categories": ["health", "fitness"],
+  "background_color": "#0b1220",
+  "theme_color": "#101827",
   "icons": [
     {
       "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
