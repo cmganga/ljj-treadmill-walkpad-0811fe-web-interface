@@ -179,7 +179,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-24-v4">
+<meta name="alfa-pwa-version" content="2026-12-24-v5">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -644,8 +644,10 @@ function renderSavedZoneDistribution(record){
  const names=['Below Z0','Resting','Low intensity','Weight control','Aerobic','Anaerobic','Maximum','Above Z5'];
  const colors=['#8190a5',...ZONE_COLORS,'#c46d83'];
  const host=$('savedZoneDistribution');host.replaceChildren();
- names.forEach((name,i)=>{
-  if((i===0||i===7)&&!durations[i])return;
+ // Match the graph: highest heart-rate zone first, resting last.
+ for(let i=names.length-1;i>=0;i--){
+  const name=names[i];
+  if((i===0||i===7)&&!durations[i])continue;
   const row=document.createElement('div');row.className='saved-zone-dist-row';
   row.style.setProperty('--zone-color',colors[i]);
   const label=document.createElement('span');label.className='saved-zone-dist-label';
@@ -655,7 +657,7 @@ function renderSavedZoneDistribution(record){
   const fill=document.createElement('div');fill.className='saved-zone-dist-fill';fill.style.width=(total?durations[i]/total*100:0)+'%';track.appendChild(fill);
   const value=document.createElement('span');value.className='saved-zone-dist-value';value.textContent=total?percentages[i]+'%':'—';
   row.append(label,track,value);host.appendChild(row);
- });
+ }
  $('savedZoneDistributionNote').textContent=total
   ? 'Entire saved plot · '+zoneTimeLabel(total)+' of measured HR time · gaps excluded'
   : 'Not enough consecutive HR readings to calculate time in zones.';
@@ -2195,7 +2197,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v4' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v5' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
