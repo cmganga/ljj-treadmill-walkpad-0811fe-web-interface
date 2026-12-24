@@ -157,6 +157,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #zoneSaveStatus[data-error="true"]{color:#ffd166}
 .saved-zone-library{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .saved-zone-library summary{cursor:pointer;font-weight:700}
+#savedZoneStatus:empty{display:none}
 .saved-zone-library select{margin:8px 0}
 #savedZoneCanvas{height:clamp(170px,32dvh,275px);cursor:default;touch-action:auto}
 .saved-zone-library .zone-scroll-controls button{min-height:36px}
@@ -183,7 +184,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-24-v7">
+<meta name="alfa-pwa-version" content="2026-12-24-v8">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -276,8 +277,8 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
  </div>
  <div id="workoutHistoryList"><p class="note">No final data saved yet.</p></div>
  <details class="saved-zone-library" id="savedZoneLibrary">
-  <summary>Saved heart rate plots</summary>
-  <p id="savedZoneStatus" class="note" role="status">No plots saved yet.</p>
+  <summary id="savedZoneSummary">Heart rate records</summary>
+  <p id="savedZoneStatus" class="note" role="status">Loading heart rate records…</p>
   <select id="savedZoneSelect" aria-label="Choose a saved heart rate plot" hidden></select>
   <div id="savedZoneView" hidden>
    <p class="note" id="savedZoneInfo"></p>
@@ -625,6 +626,7 @@ async function saveZonePlot(){
   }
   setZoneSaveStatus('Plot saved · Find it in Final data. New plot started.');
   if($('savedZoneLibrary').open)void refreshSavedZonePlots(metadata.id);
+  else void refreshSavedZoneCount();
  }catch(e){
   // Keep the full original live trace on failure; nothing has been discarded.
   setZoneSaveStatus('Save failed: '+(e.message||'Local storage unavailable')+'. Plot retained.',true);
@@ -632,9 +634,23 @@ async function saveZonePlot(){
   zoneSaving=false;$('zoneSavePlot').textContent='Save';$('zoneSavePlot').disabled=!zoneSamples.length;queueZoneDraw();
  }
 }
+let savedZoneRefreshToken=0;
+function setSavedZoneCount(count){
+ $('savedZoneSummary').textContent='Heart rate records('+count+')';
+ $('savedZoneStatus').textContent=count?'':'No heart rate records yet.';
+}
+async function refreshSavedZoneCount(){
+ const token=++savedZoneRefreshToken;
+ try{
+  const count=await zoneDbTransaction(['summaries'],'readonly',tx=>tx.objectStore('summaries').count());
+  if(token===savedZoneRefreshToken)setSavedZoneCount(count);
+ }catch(e){if(token===savedZoneRefreshToken)$('savedZoneStatus').textContent='Cannot read heart rate records: '+(e.message||e);}
+}
 async function refreshSavedZonePlots(preferredId){
+ const token=++savedZoneRefreshToken;
  try{
   const items=await zoneDbTransaction(['summaries'],'readonly',tx=>tx.objectStore('summaries').getAll());
+  if(token!==savedZoneRefreshToken)return;
   items.sort((a,b)=>b.endAt-a.endAt);
   const select=$('savedZoneSelect'),wanted=preferredId||select.value;
   select.replaceChildren();
@@ -644,12 +660,12 @@ async function refreshSavedZonePlots(preferredId){
    select.appendChild(option);
   }
   select.hidden=!items.length;
-  $('savedZoneStatus').textContent=items.length?items.length+' saved plot'+(items.length===1?'':'s'):'No plots saved yet.';
+  setSavedZoneCount(items.length);
   if(items.length){
    select.value=items.some(m=>m.id===wanted)?wanted:items[0].id;
    await loadSavedZonePlot(select.value);
   }else{savedZoneSelectionToken++;savedZonePlot=null;$('savedZoneView').hidden=true;}
- }catch(e){$('savedZoneStatus').textContent='Cannot read saved plots: '+(e.message||e);}
+ }catch(e){if(token===savedZoneRefreshToken)$('savedZoneStatus').textContent='Cannot read heart rate records: '+(e.message||e);}
 }
 // Time in each zone, from consecutive valid readings in this saved plot.
 function calculateSavedZoneDistribution(record){
@@ -2224,6 +2240,7 @@ $('connect').onclick=()=>connect(false);$('reconnect').onclick=()=>connect(true)
 $('minus').onclick=()=>change(target-step);$('plus').onclick=()=>change(target+step);
 $('addStage').onclick=()=>addStage(5,min);$('saveProgram').onclick=saveProgram;$('runProgram').onclick=runSelected;
 loadPrograms();loadWorkouts();addStage(5,min);addStage(10,Math.min(min+0.5,max));addStage(5,min);renderPrograms();controls();
+void refreshSavedZoneCount();
 })();
 </script><script>
 if ('serviceWorker' in navigator && window.isSecureContext) {
@@ -2234,7 +2251,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v7' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v8' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
