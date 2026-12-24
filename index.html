@@ -160,8 +160,13 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .saved-zone-library select{margin:8px 0}
 #savedZoneCanvas{height:clamp(170px,32dvh,275px);cursor:default;touch-action:auto}
 .saved-zone-library .zone-scroll-controls button{min-height:36px}
-.saved-zone-distribution{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.saved-zone-distribution h3{font-size:.88rem;margin:0 0 10px}
+.saved-zone-distribution{margin:10px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+.saved-zone-heading{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;margin-bottom:12px}
+.saved-zone-distribution h3{font-size:.88rem;line-height:1.3;margin:0;overflow-wrap:anywhere}
+.saved-zone-workout{text-align:right;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.saved-zone-workout small{display:block;font-size:.72rem;color:var(--m);margin-bottom:3px}
+.saved-zone-workout strong{display:block;font-size:.88rem}
+#savedZoneInfo{margin:8px 0}
 .saved-zone-dist-list{display:grid;gap:9px}
 .saved-zone-dist-row{display:grid;grid-template-columns:minmax(108px,1.1fr) minmax(0,1fr) 3.1em;gap:8px;align-items:center;font-size:.79rem}
 .saved-zone-dist-label{display:flex;align-items:center;gap:6px;min-width:0}
@@ -179,7 +184,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-24-v5">
+<meta name="alfa-pwa-version" content="2026-12-24-v6">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -277,14 +282,17 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
   <select id="savedZoneSelect" aria-label="Choose a saved heart rate plot" hidden></select>
   <div id="savedZoneView" hidden>
    <p class="note" id="savedZoneInfo"></p>
-   <canvas id="savedZoneCanvas" aria-label="Saved heart rate plot with colored zones"></canvas>
-   <div class="zone-scroll-controls"><input id="savedZoneTimeline" type="range" min="0" max="0" value="0" step="1" aria-label="Scroll saved heart rate timeline"><button id="savedZoneExport" class="small secondary" type="button">CSV</button><button id="savedZoneDelete" class="small secondary" type="button">Delete</button></div>
-   <p class="zone-plot-note" id="savedZonePlotNote"></p>
    <section class="saved-zone-distribution" aria-labelledby="savedZoneDistributionTitle">
-    <h3 id="savedZoneDistributionTitle">Activity zones · time spent</h3>
+    <div class="saved-zone-heading">
+     <h3 id="savedZoneDistributionTitle">Active zones time spent</h3>
+     <div class="saved-zone-workout"><small>Workout / program</small><strong id="savedZoneWorkoutName">—</strong></div>
+    </div>
     <div id="savedZoneDistribution" class="saved-zone-dist-list"></div>
     <p class="zone-plot-note" id="savedZoneDistributionNote"></p>
    </section>
+   <canvas id="savedZoneCanvas" aria-label="Saved heart rate plot with colored zones"></canvas>
+   <div class="zone-scroll-controls"><input id="savedZoneTimeline" type="range" min="0" max="0" value="0" step="1" aria-label="Scroll saved heart rate timeline"><button id="savedZoneExport" class="small secondary" type="button">CSV</button><button id="savedZoneDelete" class="small secondary" type="button">Delete</button></div>
+   <p class="zone-plot-note" id="savedZonePlotNote"></p>
   </div>
  </details>
 </section>
@@ -563,12 +571,41 @@ function setZoneSaveStatus(message,error=false){
  el.textContent=message;el.dataset.error=String(error);el.hidden=!message;
  if(message&&!error)zoneSaveNoticeTimer=setTimeout(()=>{el.hidden=true;},6000);
 }
+// A graph can include warm-up, recovery, sensor-only monitoring and multiple
+// workouts. Associate names only when an actual saved HR sample falls within
+// the workout's recorded time interval; never use the currently selected program.
+function findPlotWorkoutNames(record,history,active=null){
+ const samples=record.samples||[];
+ if(!samples.length||!Number.isFinite(record.startAt)||!Number.isFinite(record.endAt))return [];
+ const candidates=[...(history||[]),...(active?[active]:[])].map(w=>{
+  if(!w||!w.startAt||typeof w.programName!=='string'||!w.programName.trim())return null;
+  const start=Date.parse(w.startAt);
+  const end=w===active?record.endAt:(w.endAt?Date.parse(w.endAt):NaN);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+  return {name:w.programName.trim(),start,end};
+ }).filter(Boolean).sort((a,b)=>a.start-b.start);
+ const names=new Set();
+ for(const w of candidates){
+  const first=Math.max(record.startAt,w.start),last=Math.min(record.endAt,w.end);
+  if(last<first)continue;
+  const i=zoneSampleIndex(first,false,samples);
+  if(i<samples.length&&samples[i].at<=last)names.add(w.name);
+ }
+ return [...names];
+}
+function savedPlotWorkoutLabel(record,history,active=null){
+ // New plots freeze these names at Save. Old plots may be matched using the
+ // remaining workout history without modifying either stored record.
+ if(Array.isArray(record.workoutNames))return record.workoutNames.join(' / ')||'HR monitoring';
+ return findPlotWorkoutNames(record,history,active).join(' / ')||'Not identified';
+}
 async function saveZonePlot(){
  if(zoneSaving||!zoneSamples.length||zoneSessionStart===null)return;
  // Freeze the complete plot at the Save tap, not just the visible 5-minute window.
  const original=zoneSamples, count=original.length, bounds=zoneTimelineBounds();
  const cutAt=bounds.last, first=bounds.first, samples=original.slice(0,count);
- const metadata={id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2),startAt:first,endAt:cutAt,count};
+ const workoutNames=findPlotWorkoutNames({startAt:first,endAt:cutAt,samples},workouts,activeWorkout);
+ const metadata={id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2),startAt:first,endAt:cutAt,count,workoutNames};
  zoneSaving=true;$('zoneSavePlot').disabled=true;$('zoneSavePlot').textContent='Saving…';
  setZoneSaveStatus('');
  try{
@@ -604,7 +641,7 @@ async function refreshSavedZonePlots(preferredId){
   select.replaceChildren();
   for(const m of items){
    const option=document.createElement('option');option.value=m.id;
-   option.textContent=new Date(m.startAt).toLocaleString()+' · '+zoneTimeLabel(m.endAt-m.startAt);
+   option.textContent=(Array.isArray(m.workoutNames)?(m.workoutNames.join(' / ')||'HR monitoring')+' · ':'')+new Date(m.startAt).toLocaleString()+' · '+zoneTimeLabel(m.endAt-m.startAt);
    select.appendChild(option);
   }
   select.hidden=!items.length;
@@ -671,6 +708,7 @@ async function loadSavedZonePlot(id){
   if(!record)throw Error('Plot no longer exists');
   savedZonePlot=record;savedZoneOffset=0;
   $('savedZoneInfo').textContent=new Date(record.startAt).toLocaleString()+' · '+record.count+' readings · '+zoneTimeLabel(record.endAt-record.startAt);
+  $('savedZoneWorkoutName').textContent=savedPlotWorkoutLabel(record,workouts,activeWorkout);
   renderSavedZoneDistribution(record);
   $('savedZoneView').hidden=false;
   requestAnimationFrame(drawSavedZonePlot);
@@ -2197,7 +2235,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v5' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v6' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
