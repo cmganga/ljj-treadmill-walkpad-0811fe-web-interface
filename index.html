@@ -164,7 +164,6 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .saved-zone-heading{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;margin-bottom:12px}
 .saved-zone-distribution h3{font-size:.88rem;line-height:1.3;margin:0;overflow-wrap:anywhere}
 .saved-zone-workout{text-align:right;min-width:0;overflow-wrap:anywhere;line-height:1.3}
-.saved-zone-workout small{display:block;font-size:.72rem;color:var(--m);margin-bottom:3px}
 .saved-zone-workout strong{display:block;font-size:.88rem}
 #savedZoneInfo{margin:8px 0}
 .saved-zone-dist-list{display:grid;gap:9px}
@@ -184,7 +183,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-24-v6">
+<meta name="alfa-pwa-version" content="2026-12-24-v7">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -285,7 +284,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
    <section class="saved-zone-distribution" aria-labelledby="savedZoneDistributionTitle">
     <div class="saved-zone-heading">
      <h3 id="savedZoneDistributionTitle">Active zones time spent</h3>
-     <div class="saved-zone-workout"><small>Workout / program</small><strong id="savedZoneWorkoutName">—</strong></div>
+     <div class="saved-zone-workout"><strong id="savedZoneWorkoutName">--</strong></div>
     </div>
     <div id="savedZoneDistribution" class="saved-zone-dist-list"></div>
     <p class="zone-plot-note" id="savedZoneDistributionNote"></p>
@@ -596,8 +595,8 @@ function findPlotWorkoutNames(record,history,active=null){
 function savedPlotWorkoutLabel(record,history,active=null){
  // New plots freeze these names at Save. Old plots may be matched using the
  // remaining workout history without modifying either stored record.
- if(Array.isArray(record.workoutNames))return record.workoutNames.join(' / ')||'HR monitoring';
- return findPlotWorkoutNames(record,history,active).join(' / ')||'Not identified';
+ if(Array.isArray(record.workoutNames))return record.workoutNames.join(' / ')||'--';
+ return findPlotWorkoutNames(record,history,active).join(' / ')||'--';
 }
 async function saveZonePlot(){
  if(zoneSaving||!zoneSamples.length||zoneSessionStart===null)return;
@@ -2235,7 +2234,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v6' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v7' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
