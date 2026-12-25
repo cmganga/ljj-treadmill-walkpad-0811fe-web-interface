@@ -184,7 +184,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-24-v8">
+<meta name="alfa-pwa-version" content="2026-12-25-v9">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -329,7 +329,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
  <button id="addStage" class="secondary">＋ Add stage</button>
  <button id="saveProgram">Save program</button>
 </div>
-<p class="note">Each stage has a duration in minutes and a target speed. Use short, gradual changes.</p>
+<p class="note">Each stage has a duration and target speed. Between stages, speed changes gradually in 0.1 km/h steps, about once per second.</p>
 </section>
 
 <section class="panel" id="manualControls"><h2>Manual controls</h2>
@@ -768,6 +768,62 @@ let liveSnapshot={speed:null,distance:null,elapsed:null,calories:null,energy:nul
 // Invalidates any saved-program startup sequence when the belt stops or control is interrupted.
 let programRunToken=0;
 let confirmedStageIndex=-1;
+// Only one automatic ramp worker may issue speed commands at a time.
+const STAGE_RAMP_INTERVAL_MS=1000;
+let stageRampWorker=null;
+function stageSpeedIndex(k){
+ return Math.round((Math.max(min,Math.min(max,k))-min)/step);
+}
+function nextStageSpeed(from,to){
+ const current=stageSpeedIndex(from),goal=stageSpeedIndex(to);
+ // Use the treadmill's advertised speed increment (0.1 km/h on ALFA).
+ // Integer step indices prevent cumulative floating-point drift.
+ return Number((min+(current+Math.sign(goal-current))*step).toFixed(2));
+}
+function rampIsCurrent(p,token){
+ return token===programRunToken&&running&&activeProgram===p&&tick!==null&&
+  !stopCommandPending&&granted&&!!server?.connected;
+}
+function renderStageProgress(p){
+ const goal=p.stages[stageIndex].speed;
+ const ramping=stageSpeedIndex(target)!==stageSpeedIndex(goal);
+ $('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length} · ${timeFmt(stageRemaining)} remaining`+
+  (ramping?` · Adjusting speed ${target.toFixed(1)} → ${Number(goal).toFixed(1)} km/h`:'');
+}
+function startStageRamp(p,token){
+ if(stageRampWorker||!rampIsCurrent(p,token))return;
+ const worker=(async()=>{
+  while(rampIsCurrent(p,token)){
+   if(stageSpeedIndex(target)===stageSpeedIndex(p.stages[stageIndex].speed))return;
+   // Wait a full second before each step. Slow FTMS acknowledgements
+   // may lengthen the interval; never queue or catch up with a burst.
+   await new Promise(resolve=>setTimeout(resolve,STAGE_RAMP_INTERVAL_MS));
+   if(!rampIsCurrent(p,token))return;
+   const goal=p.stages[stageIndex].speed;
+   if(stageSpeedIndex(target)===stageSpeedIndex(goal))return;
+   await setSpeed(nextStageSpeed(target,goal));
+   if(!rampIsCurrent(p,token))return;
+   renderStageProgress(p);
+   if(stageSpeedIndex(target)===stageSpeedIndex(p.stages[stageIndex].speed)){
+    log(`Stage ${stageIndex+1}/${p.stages.length}: target ${target.toFixed(1)} km/h reached.`);
+   }
+  }
+ })();
+ stageRampWorker=worker;
+ worker.catch(e=>{
+  if(!rampIsCurrent(p,token))return;
+  programRunToken++;clearProgramTick();
+  $('programProgress').textContent='Automatic speed adjustment failed. Stop the treadmill.';
+  log('Automatic speed change failed: '+e.message);
+  alert('Automatic speed change failed. Stop the treadmill using its physical STOP button if it is still moving.');
+  controls();
+ }).finally(()=>{
+  if(stageRampWorker===worker)stageRampWorker=null;
+  // If a newer stage started while this worker was finishing, resume
+  // from the latest acknowledged target, never from an obsolete stage.
+  if(rampIsCurrent(p,token)&&stageSpeedIndex(target)!==stageSpeedIndex(p.stages[stageIndex].speed))startStageRamp(p,token);
+ });
+}
 // Web Audio context is prepared from the user's START PROGRAM gesture so
 // stage-change warning beeps can play later during the workout.
 let stageWarningAudioContext=null;
@@ -1324,8 +1380,8 @@ function disconnectHr(){
 function controls(){
  const on=!!(server&&server.connected);
  const beltMoving=beltStateKnown&&treadmillMoving;
- const canStart=on&&granted&&!running&&!beltMoving&&!motionStarting&&!beltStateChecking&&!hrBusy;
- const canStop=on&&granted&&(running||beltMoving);
+ const canStart=on&&granted&&!running&&!beltMoving&&!motionStarting&&!beltStateChecking&&!hrBusy&&!stopCommandPending&&!programBusy&&!pending;
+ const canStop=on&&granted&&(running||beltMoving)&&!stopCommandPending;
  $('connect').disabled=on||connecting||disconnectInProgress||hrBusy;$('reconnect').disabled=on||connecting||disconnectInProgress||hrBusy;$('disconnect').disabled=!on||connecting||disconnectInProgress||hrBusy||running||motionStarting||programBusy||stopCommandPending||!!pending||treadmillMoving||!!activeWorkout;
  const sensorLocked=hrBusy||connecting||disconnectInProgress||running||treadmillMoving||motionStarting||programBusy||stopCommandPending;
  $('hrConnect').disabled=sensorLocked||!!hrDevice?.gatt?.connected;
@@ -1333,7 +1389,7 @@ function controls(){
  $('hrDisconnect').disabled=sensorLocked||!hrDevice?.gatt?.connected;
  $('start').disabled=!canStart;$('runProgram').disabled=!(canStart&&!programBusy&&!!selectedProgram());
  $('stop').disabled=!canStop;$('manualStop').disabled=!canStop;
- $('minus').disabled=!(on&&granted&&running&&!activeProgram);$('plus').disabled=!(on&&granted&&running&&!activeProgram);
+ $('minus').disabled=!(on&&granted&&running&&!activeProgram&&!programBusy&&!motionStarting&&!stopCommandPending&&!pending);$('plus').disabled=!(on&&granted&&running&&!activeProgram&&!programBusy&&!motionStarting&&!stopCommandPending&&!pending);
  $('controlmsg').textContent=!on?'Connect first.':!granted?'Waiting for control permission.':canStop?'Treadmill belt is moving or the app is running. Use STOP if needed.':!beltStateKnown?'Waiting for the treadmill speed reading; start only after checking the console.':'Control granted. Start manually or run a saved program.';
 }
 function timeFmt(n){let h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
@@ -1675,8 +1731,8 @@ function handleExternalStop(){
  releaseWakeLock();
  $('programProgress').textContent='Workout stopped by treadmill controls.';
  log('Treadmill stop detected from live speed data. Workout saved.');
- controls();
  stopCommandPending=false;
+ controls();
 }
 
 async function connect(reuse=false){
@@ -1901,22 +1957,34 @@ async function beginMotion(speed,label,programName='Manual control',programId=nu
 async function manualStart(){
  if(await beginMotion(min,'manual operation'))log(`Manual START accepted at ${min.toFixed(1)} km/h.`);
 }
+// FTMS permits only one control-point operation in flight. Cancel future
+// ramp steps immediately, then send STOP as soon as the current response
+// arrives (or its existing timeout expires); never wait for the ramp timer.
+async function sendPriorityStop(){
+ const deadline=Date.now()+5500;
+ while(pending&&server?.connected&&Date.now()<deadline){
+  await new Promise(resolve=>setTimeout(resolve,25));
+ }
+ if(!server?.connected||!granted)throw Error('Bluetooth disconnected');
+ if(pending)throw Error('Previous control command did not finish');
+ await command(8,[1]);
+}
 async function stopMotion(){
- if(!granted)return;
+ if(!granted||stopCommandPending)return;
  programRunToken++;
  clearProgramTick();stopCommandPending=true;
  try{
   $('stop').disabled=true;$('manualStop').disabled=true;
-  await command(8,[1]);running=false;activeProgram=null;programBusy=false;
+  await sendPriorityStop();running=false;activeProgram=null;programBusy=false;
   finishWorkout('User pressed STOP','Stopped');
   await releaseWakeLock();$('programProgress').textContent='Stopped.';
   controls();log('STOP accepted by treadmill; workout saved.');
  }catch(e){
   controls();log('STOP not confirmed: '+e.message);
   alert('STOP not confirmed. If belt is moving, use the physical STOP button immediately.');
- }finally{stopCommandPending=false;}
+ }finally{stopCommandPending=false;controls();}
 }
-async function change(k){if(!granted||!running||activeProgram)return;try{await setSpeed(k);log(`Target speed accepted: ${target.toFixed(1)} km/h`);}catch(e){log('Speed change not confirmed: '+e.message);alert(e.message);}}
+async function change(k){if(!granted||!running||activeProgram||programBusy||motionStarting||stopCommandPending||pending)return;try{await setSpeed(k);log(`Target speed accepted: ${target.toFixed(1)} km/h`);}catch(e){log('Speed change not confirmed: '+e.message);alert(e.message);}}
 function loadPrograms(){try{programs=JSON.parse(localStorage.getItem(STORE)||'[]');if(!Array.isArray(programs))programs=[];}catch(e){programs=[];}}
 function persist(){localStorage.setItem(STORE,JSON.stringify(programs));}
 function defaultProgram(){
@@ -2088,6 +2156,7 @@ async function runSelected(){
  // disconnect invalidates it so delayed startup code cannot reactivate START
  // state after the belt has already stopped.
  const runToken=++programRunToken;
+ programBusy=true;controls();
  // Unlock audio during the user's START PROGRAM gesture; later stage
  // transitions can then play their warning beeps without another tap.
  await prepareStageWarningAudio();
@@ -2129,30 +2198,28 @@ async function runSelected(){
  tick=setInterval(programTick,1000);confirmedStageIndex=0;updateActiveStageHighlight();controls();
 }
 async function programTick(){
- if(!activeProgram||!running)return;
+ if(!activeProgram||!running||stopCommandPending)return;
  stageRemaining--;
  const p=activeProgram;
- $('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length} · ${timeFmt(stageRemaining)} remaining`;
- // Schedule all three beeps on the audio clock at 3, 2 and 1 seconds before transition.
+ renderStageProgress(p);
+ // Retain the existing three beeps (3, 2, 1 seconds before transition).
  if(stageRemaining===3&&stageIndex<p.stages.length-1&&p.stages[stageIndex].speed!==p.stages[stageIndex+1].speed){
   scheduleStageWarning();
  }
  if(stageRemaining>0)return;
  if(stageIndex>=p.stages.length-1){
-  clearProgramTick();
-  try{stopCommandPending=true;await command(8,[1]);running=false;activeProgram=null;programBusy=false;finishWorkout('All program stages completed','Completed');await releaseWakeLock();$('programProgress').textContent=`Completed: ${p.name}. Treadmill stopped.`;log(`Program completed: ${p.name}. Workout saved.`);controls();}
-  catch(e){log('Program finished but STOP was not confirmed: '+e.message);alert('Program time completed, but STOP was not confirmed. Use the physical STOP button immediately.');controls();}finally{stopCommandPending=false;}
+  // End on schedule, even if a ramp has not yet reached its destination.
+  programRunToken++;clearProgramTick();stopCommandPending=true;controls();
+  try{await sendPriorityStop();running=false;activeProgram=null;programBusy=false;finishWorkout('All program stages completed','Completed');await releaseWakeLock();$('programProgress').textContent=`Completed: ${p.name}. Treadmill stopped.`;log(`Program completed: ${p.name}. Workout saved.`);}
+  catch(e){log('Program finished but STOP was not confirmed: '+e.message);alert('Program time completed, but STOP was not confirmed. Use the physical STOP button immediately.');}
+  finally{stopCommandPending=false;controls();}
   return;
  }
  stageIndex++;const s=p.stages[stageIndex];stageRemaining=s.minutes*60;
- const transitionToken=programRunToken;
- try{
-  // Do not send a speed command after a stop or disconnect.
-  if(transitionToken!==programRunToken||!running||!activeProgram)return;
-  await setSpeed(s.speed);
-  if(transitionToken===programRunToken&&running&&activeProgram===p&&tick!==null){confirmedStageIndex=stageIndex;updateActiveStageHighlight();}
-  log(`Stage ${stageIndex+1}/${p.stages.length}: ${s.minutes} min at ${s.speed.toFixed(1)} km/h.`);$('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length} · ${timeFmt(stageRemaining)} remaining`;}
- catch(e){clearProgramTick();log('Automatic speed change failed: '+e.message);alert('Automatic speed change failed. Stop the treadmill using its physical STOP button if it is still moving.');controls();}
+ confirmedStageIndex=stageIndex;updateActiveStageHighlight();
+ log(`Stage ${stageIndex+1}/${p.stages.length}: ${s.minutes} min, target ${s.speed.toFixed(1)} km/h.`);
+ renderStageProgress(p);
+ startStageRamp(p,programRunToken);
 }
 const dock=document.querySelector('.topDock');
 const navigationSpacer=document.createElement('div');
@@ -2251,7 +2318,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v8' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v9' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
