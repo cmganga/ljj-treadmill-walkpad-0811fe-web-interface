@@ -195,7 +195,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .workout-dialog .row{margin-top:16px}
 .workout-dialog .metric strong{font-size:1.3rem}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-26-v18">
+<meta name="alfa-pwa-version" content="2026-12-26-v19">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -806,7 +806,7 @@ let confirmedStageIndex=-1;
 let stageDisplayProgress=null;
 // Only one automatic ramp worker may issue speed commands at a time.
 const STAGE_RAMP_INTERVAL_MS=1000;
-let stageRampWorker=null;
+let stageRampWorker=null,stageRampRequest=null;
 function stageSpeedIndex(k){
  return Math.round((Math.max(min,Math.min(max,k))-min)/step);
 }
@@ -820,35 +820,64 @@ function rampIsCurrent(p,token){
  return token===programRunToken&&running&&activeProgram===p&&tick!==null&&
   !stopCommandPending&&granted&&!!server?.connected;
 }
+// Ramping uses measured belt speed, never the last programmed/commanded speed.
+function freshRampSpeed(){
+ const now=Date.now(),speed=liveSnapshot.speed;
+ if(!server?.connected||!treadmillMoving||!lastDataNotificationAt||
+  now-lastDataNotificationAt>BELT_STOP_CONFIRM_MS||!lastSpeedNotificationAt||
+  now-lastSpeedNotificationAt>BELT_STOP_CONFIRM_MS||
+  !Number.isFinite(speed)||speed<min||speed>max)return null;
+ return speed;
+}
+function rampRequestIsCurrent(request){
+ return stageRampRequest===request&&request.index===stageIndex&&rampIsCurrent(request.program,request.token);
+}
 function renderStageProgress(p){
  const goal=p.stages[stageIndex].speed;
- const ramping=stageSpeedIndex(target)!==stageSpeedIndex(goal);
- $('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length}`+
-  (ramping?` · Adjusting speed ${target.toFixed(1)} → ${Number(goal).toFixed(1)} km/h`:'');
+ const adjusting=stageRampRequest&&rampRequestIsCurrent(stageRampRequest);
+ const speed=adjusting?freshRampSpeed():null;
+ const detail=adjusting
+  ? (speed===null?' · Waiting for live speed':stageSpeedIndex(speed)!==stageSpeedIndex(goal)
+    ? ` · Adjusting speed ${speed.toFixed(1)} → ${Number(goal).toFixed(1)} km/h`:'')
+  : '';
+ $('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length}`+detail;
  updateActiveStageHighlight();
 }
 function startStageRamp(p,token){
- if(stageRampWorker||!rampIsCurrent(p,token))return;
+ if(!rampIsCurrent(p,token))return;
+ // A new stage or physical resume supersedes an older ramp, even
+ // when the older worker is still waiting for its FTMS acknowledgement.
+ stageRampRequest={program:p,token,index:stageIndex};
+ renderStageProgress(p);
+ runStageRamp();
+}
+function runStageRamp(){
+ const request=stageRampRequest;
+ if(stageRampWorker||!request||!rampRequestIsCurrent(request))return;
+ const p=request.program,goal=p.stages[request.index].speed;
+ let lastUsedSpeedAt=0;
  const worker=(async()=>{
-  while(rampIsCurrent(p,token)){
-   if(stageSpeedIndex(target)===stageSpeedIndex(p.stages[stageIndex].speed))return;
-   // Wait a full second before each step. Slow FTMS acknowledgements
-   // may lengthen the interval; never queue or catch up with a burst.
+  while(rampRequestIsCurrent(request)){
+   const speed=freshRampSpeed();
+   if(speed!==null&&stageSpeedIndex(speed)===stageSpeedIndex(goal))return;
+   // Wait a full second before each step; never catch up with a burst.
    await new Promise(resolve=>setTimeout(resolve,STAGE_RAMP_INTERVAL_MS));
-   if(!rampIsCurrent(p,token))return;
-   const goal=p.stages[stageIndex].speed;
-   if(stageSpeedIndex(target)===stageSpeedIndex(goal))return;
-   await setSpeed(nextStageSpeed(target,goal));
-   if(!rampIsCurrent(p,token))return;
-   renderStageProgress(p);
-   if(stageSpeedIndex(target)===stageSpeedIndex(p.stages[stageIndex].speed)){
-    log(`Stage ${stageIndex+1}/${p.stages.length}: target ${target.toFixed(1)} km/h reached.`);
+   if(!rampRequestIsCurrent(request))return;
+   const measured=freshRampSpeed();
+   if(measured===null||lastSpeedNotificationAt<=lastUsedSpeedAt){
+    renderStageProgress(p);
+    continue; // Wait for fresh telemetry; do not fall back to a target.
    }
+   if(stageSpeedIndex(measured)===stageSpeedIndex(goal))return;
+   lastUsedSpeedAt=lastSpeedNotificationAt;
+   await setSpeed(nextStageSpeed(measured,goal));
+   if(!rampRequestIsCurrent(request))return;
+   renderStageProgress(p);
   }
  })();
  stageRampWorker=worker;
  worker.catch(e=>{
-  if(!rampIsCurrent(p,token))return;
+  if(!rampRequestIsCurrent(request))return;
   programRunToken++;clearProgramTick();
   $('programProgress').textContent='Automatic speed adjustment failed. Stop the treadmill.';
   log('Automatic speed change failed: '+e.message);
@@ -856,10 +885,22 @@ function startStageRamp(p,token){
   controls();
  }).finally(()=>{
   if(stageRampWorker===worker)stageRampWorker=null;
-  // If a newer stage started while this worker was finishing, resume
-  // from the latest acknowledged target, never from an obsolete stage.
-  if(rampIsCurrent(p,programRunToken)&&stageSpeedIndex(target)!==stageSpeedIndex(p.stages[stageIndex].speed))startStageRamp(p,programRunToken);
+  if(stageRampRequest===request){
+   const current=rampRequestIsCurrent(request);
+   stageRampRequest=null;
+   if(current){
+    log(`Stage ${stageIndex+1}/${p.stages.length}: live speed ${Number(goal).toFixed(1)} km/h reached.`);
+    renderStageProgress(p);
+   }
+  }
+  // Start a newer request only after the prior worker has released control.
+  if(stageRampRequest&&rampRequestIsCurrent(stageRampRequest))runStageRamp();
  });
+}
+function stageNeedsWarning(p){
+ const speed=freshRampSpeed(),goal=p.stages[stageIndex+1]?.speed;
+ return goal!==undefined&&(p.stages[stageIndex].speed!==goal||
+  speed===null||stageSpeedIndex(speed)!==stageSpeedIndex(goal));
 }
 // Web Audio context is prepared from the user's START PROGRAM gesture so
 // stage-change warning beeps can play later during the workout.
@@ -927,7 +968,7 @@ function updateActiveStageHighlight(){
   }
  });
 }
-function clearProgramTick(){clearInterval(tick);tick=null;cancelStageWarning();confirmedStageIndex=-1;updateActiveStageHighlight();}
+function clearProgramTick(){clearInterval(tick);tick=null;stageRampRequest=null;cancelStageWarning();confirmedStageIndex=-1;updateActiveStageHighlight();}
 function scheduleStageWarning(count=3){
  const ctx=stageWarningAudioContext;
  if(!ctx||ctx.state!=='running')return;
@@ -1947,7 +1988,7 @@ function resumeWorkout(){
   confirmedStageIndex=stageIndex;tick=setInterval(programTick,1000);updateActiveStageHighlight();
   if(stageRemaining===1||stageRemaining===2||stageRemaining===3){
    // Warning schedule remains tied to actual remaining stage time.
-   if(stageIndex<p.stages.length-1&&p.stages[stageIndex].speed!==p.stages[stageIndex+1].speed)scheduleStageWarning(stageRemaining);
+   if(stageNeedsWarning(p))scheduleStageWarning(stageRemaining);
   }
   renderStageProgress(p);startStageRamp(p,++programRunToken);
  }else $('programProgress').textContent=endingProgram?'Belt moving again. Use STOP when ready.':'Program is not running.';
@@ -2509,7 +2550,7 @@ async function programTick(){
  const p=activeProgram;
  renderStageProgress(p);
  // Retain the existing three beeps (3, 2, 1 seconds before transition).
- if(stageRemaining===3&&stageIndex<p.stages.length-1&&p.stages[stageIndex].speed!==p.stages[stageIndex+1].speed){
+ if(stageRemaining===3&&stageNeedsWarning(p)){
   scheduleStageWarning();
  }
  if(stageRemaining>0)return;
@@ -2623,7 +2664,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v18' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v19' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});

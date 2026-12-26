@@ -1,5 +1,5 @@
 // ALFA SPORTS offline shell. Increment VERSION for every release.
-const VERSION = '2026-12-26-v18';
+const VERSION = '2026-12-26-v19';
 const ROOT = self.registration.scope;
 const PREFIX = 'alfa-ftms:' + ROOT + ':';
 const CACHE = PREFIX + VERSION;
