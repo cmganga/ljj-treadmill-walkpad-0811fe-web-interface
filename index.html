@@ -195,7 +195,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .workout-dialog .row{margin-top:16px}
 .workout-dialog .metric strong{font-size:1.3rem}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-26-v17">
+<meta name="alfa-pwa-version" content="2026-12-26-v18">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -883,6 +883,22 @@ function stageTimeFmt(seconds){
  const total=Math.max(0,Math.floor(Number(seconds)||0));
  return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');
 }
+// Active-stage speed is measured FTMS telemetry, not the commanded target.
+// Treat stale/missing readings as unavailable rather than fabricating a speed.
+function activeStageSpeedText(){
+ const now=Date.now();
+ if(!server?.connected||!lastDataNotificationAt||now-lastDataNotificationAt>BELT_STOP_CONFIRM_MS)return '—';
+ if(activeWorkout?.status==='Paused')return endUncertain?'—':'0.0';
+ if(!lastSpeedNotificationAt||now-lastSpeedNotificationAt>BELT_STOP_CONFIRM_MS||!Number.isFinite(liveSnapshot.speed))return '—';
+ return treadmillMoving?liveSnapshot.speed.toFixed(1):'0.0';
+}
+function updateActiveStageLiveSpeed(){
+ if(!activeWorkout||!activeProgram||activeProgram.id!==selectedId)return;
+ const cell=$('selectedStageRows').children[stageIndex]?.cells[1];
+ if(!cell)return;
+ const text=activeStageSpeedText();
+ if(cell.textContent!==text)cell.textContent=text;
+}
 function updateActiveStageHighlight(){
  const rows=$('selectedStageRows');
  const hasActiveProgram=!!(activeWorkout&&activeProgram);
@@ -895,6 +911,8 @@ function updateActiveStageHighlight(){
   const planned=Number(row.dataset.stageSeconds);
   const remaining=progress?(i<progress.index?0:i===progress.index?Math.min(planned,progress.remaining):planned):planned;
   const active=i===current;
+  const speedCell=row.cells[1],speedText=active?activeStageSpeedText():row.dataset.stageSpeed;
+  if(speedCell.textContent!==speedText)speedCell.textContent=speedText;
   const timeCell=row.cells[2];
   const text=stageTimeFmt(remaining);
   if(timeCell.textContent!==text)timeCell.textContent=text;
@@ -1468,6 +1486,7 @@ function updateBeltMovementState(){
   treadmillMoving=progressFresh;
  }
  if(activeWorkout?.status==='Paused')endUncertain=now-lastDataNotificationAt>BELT_STOP_CONFIRM_MS;
+ updateActiveStageLiveSpeed();
  controls();
 }
 function startBeltMovementMonitor(){
@@ -1545,6 +1564,7 @@ function parseData(v){
  }
  if(running&&activeWorkout&&activeWorkout.everMoving&&!stopCommandPending&&(!fresh||s===0))handleExternalStop();
  paintWorkoutData();
+ updateActiveStageLiveSpeed();
  controls();
 }
 function response(e){
@@ -2362,8 +2382,9 @@ function renderPrograms(){
  if(p){
   p.stages.forEach((stage,i)=>{
    const row=document.createElement('tr');row.dataset.stageSeconds=String(stage.minutes*60);
+   row.dataset.stageSpeed=Number(stage.speed).toFixed(1);
    const stageCell=document.createElement('th');stageCell.scope='row';stageCell.textContent=String(i+1);
-   const speedCell=document.createElement('td');speedCell.textContent=Number(stage.speed).toFixed(1);
+   const speedCell=document.createElement('td');speedCell.textContent=row.dataset.stageSpeed;
    const timeCell=document.createElement('td');timeCell.textContent=stageTimeFmt(stage.minutes*60);
    row.append(stageCell,speedCell,timeCell);stageRows.appendChild(row);
   });
@@ -2602,7 +2623,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v17' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v18' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
