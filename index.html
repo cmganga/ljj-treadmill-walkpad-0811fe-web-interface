@@ -55,11 +55,16 @@ input,select{width:100%;background:#0f1929;color:var(--t);border:1px solid #4051
 .selected-stage-table th,.selected-stage-table td{padding:8px 5px;text-align:center}
 .selected-stage-table thead th{background:#34445d;color:var(--t);font-weight:700}
 .selected-stage-table tbody td,.selected-stage-table tbody th{border-top:1px solid var(--line)}
-.selected-stage-table tbody tr:nth-child(odd){background:var(--p2)}
+.selected-stage-table tbody tr{--stage-background:var(--p);background:var(--stage-background)}
+.selected-stage-table tbody tr:nth-child(odd){--stage-background:var(--p2)}
 .selected-stage-table tbody th{font-weight:600}
-.selected-stage-table tbody tr.active-stage{background:#176445;color:#f0fff7}
-.selected-stage-table tbody tr.active-stage th,.selected-stage-table tbody tr.active-stage td{font-weight:700;border-top-color:#36c98f}
-.selected-stage-table tbody tr.active-stage th{box-shadow:inset 4px 0 0 #83f0bd}
+/* Clear elapsed time from left to right, leaving green remaining time on the right. */
+.selected-stage-table tbody tr.active-stage{
+ background:linear-gradient(to left,#176445 0%,#176445 var(--stage-remaining,100%),var(--stage-background) var(--stage-remaining,100%),var(--stage-background) 100%);
+ color:#f0fff7
+}
+.selected-stage-table tbody tr.active-stage th,.selected-stage-table tbody tr.active-stage td{font-weight:700}
+.selected-stage-table tbody tr.completed-stage td:last-child{color:var(--m)}
 
 .pill{display:inline-block;background:#26364c;border-radius:99px;padding:4px 8px;color:#c9d8ed;font-size:.75rem}
 hr{border:0;border-top:1px solid var(--line);margin:14px 0}
@@ -190,7 +195,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .workout-dialog .row{margin-top:16px}
 .workout-dialog .metric strong{font-size:1.3rem}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-26-v13">
+<meta name="alfa-pwa-version" content="2026-12-26-v15">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -316,7 +321,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 </div>
 <p id="programProgress" class="note">Program is not running.</p>
 <table id="selectedStageTable" class="selected-stage-table hidden" aria-label="Selected program stages">
- <thead><tr><th scope="col">Stage</th><th scope="col">Speed (km/h)</th><th scope="col">Time (min)</th></tr></thead>
+ <thead><tr><th scope="col">Stage</th><th scope="col">Speed (km/h)</th><th scope="col">Remaining time</th></tr></thead>
  <tbody id="selectedStageRows"></tbody>
 </table>
 </section>
@@ -796,6 +801,9 @@ let liveSnapshot={speed:null,distance:null,elapsed:null,calories:null,energy:nul
 // Invalidates any saved-program startup sequence when the belt stops or control is interrupted.
 let programRunToken=0;
 let confirmedStageIndex=-1;
+// Display-only progress: keep the final times visible until reselecting or
+// starting a new program. Never alter the program's saved stage durations.
+let stageDisplayProgress=null;
 // Only one automatic ramp worker may issue speed commands at a time.
 const STAGE_RAMP_INTERVAL_MS=1000;
 let stageRampWorker=null;
@@ -815,8 +823,9 @@ function rampIsCurrent(p,token){
 function renderStageProgress(p){
  const goal=p.stages[stageIndex].speed;
  const ramping=stageSpeedIndex(target)!==stageSpeedIndex(goal);
- $('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length} · ${timeFmt(stageRemaining)} remaining`+
+ $('programProgress').textContent=`${p.name} · Stage ${stageIndex+1}/${p.stages.length}`+
   (ramping?` · Adjusting speed ${target.toFixed(1)} → ${Number(goal).toFixed(1)} km/h`:'');
+ updateActiveStageHighlight();
 }
 function startStageRamp(p,token){
  if(stageRampWorker||!rampIsCurrent(p,token))return;
@@ -869,14 +878,35 @@ function cancelStageWarning(){
  for(const oscillator of scheduledWarningOscillators){try{oscillator.stop();}catch(e){}}
  scheduledWarningOscillators.clear();
 }
+function stageTimeFmt(seconds){
+ // Use total minutes (including for stages longer than one hour).
+ const total=Math.max(0,Math.floor(Number(seconds)||0));
+ return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');
+}
 function updateActiveStageHighlight(){
  const rows=$('selectedStageRows');
- const current=activeWorkout&&activeProgram&&activeProgram.id===selectedId?stageIndex:-1;
+ const hasActiveProgram=!!(activeWorkout&&activeProgram);
+ if(hasActiveProgram){
+  stageDisplayProgress={programId:activeProgram.id,index:stageIndex,remaining:Math.max(0,stageRemaining)};
+ }
+ const progress=stageDisplayProgress?.programId===selectedId?stageDisplayProgress:null;
+ const current=hasActiveProgram&&activeProgram.id===selectedId?stageIndex:-1;
  Array.from(rows.children).forEach((row,i)=>{
+  const planned=Number(row.dataset.stageSeconds);
+  const remaining=progress?(i<progress.index?0:i===progress.index?Math.min(planned,progress.remaining):planned):planned;
   const active=i===current;
+  const timeCell=row.cells[2];
+  const text=stageTimeFmt(remaining);
+  if(timeCell.textContent!==text)timeCell.textContent=text;
   row.classList.toggle('active-stage',active);
-  if(active)row.setAttribute('aria-current','step');
-  else row.removeAttribute('aria-current');
+  row.classList.toggle('completed-stage',!!progress&&remaining===0&&!active);
+  if(active){
+   row.style.setProperty('--stage-remaining',((planned>0?remaining/planned:0)*100)+'%');
+   row.setAttribute('aria-current','step');
+  }else{
+   row.style.removeProperty('--stage-remaining');
+   row.removeAttribute('aria-current');
+  }
  });
 }
 function clearProgramTick(){clearInterval(tick);tick=null;cancelStageWarning();confirmedStageIndex=-1;updateActiveStageHighlight();}
@@ -1875,7 +1905,7 @@ function handleExternalStop(){
  programBusy=!!activeProgram;
  $('speed').textContent='0.0';
  paintWorkoutData();updateActiveStageHighlight();
- $('programProgress').textContent=activeProgram?activeProgram.name+' · Paused · Stage '+(stageIndex+1)+' · '+timeFmt(stageRemaining)+' remaining':'Workout paused. Restart with the treadmill console to resume.';
+ $('programProgress').textContent=activeProgram?activeProgram.name+' · Paused · Stage '+(stageIndex+1)+'/'+activeProgram.stages.length:'Workout paused. Restart with the treadmill console to resume.';
  log('Workout paused; data retained in memory.');controls();
 }
 function resumeWorkout(){
@@ -2241,7 +2271,7 @@ function defaultProgram(){
 }
 function openNewProgram(){
  if(running||activeWorkout)return alert('End the workout before creating a new program.');
- selectedId=null;
+ stageDisplayProgress=null;selectedId=null;
  $('programName').value='';
  $('stages').innerHTML='';
  addStage(5,min);
@@ -2279,6 +2309,7 @@ function renderPrograms(){
  defaultEl.querySelector('b').textContent=d.name;
  defaultEl.querySelector('p').textContent=`${totalMinutes(d)} min · ${d.stages.length} stages · ${defaultDesc}`;
  defaultEl.querySelector('.chooseDefault').onclick=()=>{
+  if(!activeWorkout)stageDisplayProgress=null;
   selectedId=d.id;
   renderPrograms();
   scrollToSection('selectedProgramPanel');
@@ -2296,12 +2327,14 @@ function renderPrograms(){
   el.innerHTML=`<b></b><p></p><div class="row wrap"><button class="small choose">Select</button><button class="small secondary edit">Edit</button><button class="small stop delete">Delete</button></div>`;
   el.querySelector('b').textContent=p.name;el.querySelector('p').textContent=`${totalMinutes(p)} min · ${p.stages.length} stages · ${desc}`;
   el.querySelector('.choose').onclick=()=>{
+   if(!activeWorkout)stageDisplayProgress=null;
    selectedId=p.id;
    renderPrograms();
    scrollToSection('selectedProgramPanel');
   };
   el.querySelector('.edit').onclick=()=>{
    if(running||activeWorkout)return alert('End the workout before editing a program.');
+   stageDisplayProgress=null;
    $('programName').value=p.name;
    $('stages').innerHTML='';
    p.stages.forEach(s=>addStage(s.minutes,s.speed));
@@ -2322,10 +2355,10 @@ function renderPrograms(){
  stageTable.classList.toggle('hidden',!p);
  if(p){
   p.stages.forEach((stage,i)=>{
-   const row=document.createElement('tr');
+   const row=document.createElement('tr');row.dataset.stageSeconds=String(stage.minutes*60);
    const stageCell=document.createElement('th');stageCell.scope='row';stageCell.textContent=String(i+1);
    const speedCell=document.createElement('td');speedCell.textContent=Number(stage.speed).toFixed(1);
-   const timeCell=document.createElement('td');timeCell.textContent=String(stage.minutes);
+   const timeCell=document.createElement('td');timeCell.textContent=stageTimeFmt(stage.minutes*60);
    row.append(stageCell,speedCell,timeCell);stageRows.appendChild(row);
   });
  }
@@ -2337,7 +2370,7 @@ function saveProgram(){
  if(running||activeWorkout)throw Error('End the workout before saving or changing programs.');
  const p=readEditor(),old=programs.findIndex(x=>x.id===selectedId);
  if(old>=0){p.id=selectedId;programs[old]=p;}else programs.push(p);
- selectedId=p.id;persist();renderPrograms();alert('Program saved on this phone.');
+ stageDisplayProgress=null;selectedId=p.id;persist();renderPrograms();alert('Program saved on this phone.');
  }catch(e){alert(e.message);}
 }
 async function waitForConsoleReady(startType='saved program'){
@@ -2401,6 +2434,7 @@ async function runSelected(){
  // disconnect invalidates it so delayed startup code cannot reactivate START
  // state after the belt has already stopped.
  const runToken=++programRunToken;
+ stageDisplayProgress=null;updateActiveStageHighlight();
  programBusy=true;activeProgram=p;stageIndex=0;stageSeconds=0;stageRemaining=p.stages[0].minutes*60;endingProgram=false;controls();
  // Unlock audio during the user's START PROGRAM gesture; later stage
  // transitions can then play their warning beeps without another tap.
@@ -2432,13 +2466,13 @@ async function runSelected(){
   }
  }catch(e){
   if(runToken!==programRunToken)return;
-  clearProgramTick();activeProgram=null;programBusy=false;
+  clearProgramTick();activeProgram=null;programBusy=false;updateActiveStageHighlight();
   log('Stage 1 speed command failed: '+e.message);
   alert('Could not apply Stage 1 speed. Use the treadmill physical STOP button if it is still moving.');
   controls();return;
  }
  activeProgram=p;stageIndex=0;stageSeconds=0;stageRemaining=p.stages[0].minutes*60;programBusy=true;
- $('programProgress').textContent=`${p.name} · Stage 1/${p.stages.length} · ${p.stages[0].minutes}:00 remaining`;
+ $('programProgress').textContent=`${p.name} · Stage 1/${p.stages.length}`;
  log(`Program started: ${p.name}. Stage 1 at ${p.stages[0].speed.toFixed(1)} km/h.`);
  tick=setInterval(programTick,1000);confirmedStageIndex=0;updateActiveStageHighlight();controls();
 }
@@ -2562,7 +2596,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v13' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v15' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
