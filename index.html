@@ -183,18 +183,14 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeState[data-state="error"]{color:#ffd166}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
-/* Workout state and explicit end/save choices. */
-.workout-state-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
-.workout-state-row[hidden]{display:none}
-#workoutStateText{font-size:.82rem;font-weight:700;color:#83f0bd}
-#workoutStateText.paused{color:#ffd27a}
+/* Explicit workout pause, end and save choices. */
 .workout-dialog{width:min(92vw,420px);max-height:85dvh;overflow:auto;margin:auto;border:1px solid #40516b;border-radius:16px;background:var(--p);color:var(--t);padding:19px;box-shadow:0 20px 70px #0008}
 .workout-dialog::backdrop{background:#060b15b8}
 .workout-dialog h2{font-size:1.15rem;margin:0 0 9px}
 .workout-dialog .row{margin-top:16px}
 .workout-dialog .metric strong{font-size:1.3rem}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-26-v11">
+<meta name="alfa-pwa-version" content="2026-12-26-v12">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -215,12 +211,9 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 </div>
 <div id="wakeRow" class="wake-row" hidden><span id="wakeState" role="status">Screen: checking</span><button id="wakeRetry" type="button" class="small secondary">Keep awake</button></div>
 <p id="wakeDetail" hidden></p>
-<div id="workoutStateRow" class="workout-state-row" hidden>
- <span id="workoutStateText" role="status"></span><button id="dockEndWorkout" class="small stop" type="button" disabled>End workout</button>
-</div>
 <div id="workoutDataView">
 <div class="grid live-program-row">
- <div class="metric"><small>Workout program</small><strong id="liveProgramName">—</strong></div>
+ <div class="metric"><small>Running program</small><strong id="liveProgramName">—</strong></div>
  <div class="metric"><small>Targeted time</small><strong id="liveTargetTime">—</strong></div>
 </div>
 <div class="grid live-grid">
@@ -319,7 +312,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 <div id="selectedProgramDetails" class="note"></div>
 <div class="row" style="margin-top:10px">
  <button id="runProgram" class="start" disabled>▶ START PROGRAM</button>
- <button id="stop" class="stop" disabled>■ End workout</button>
+ <button id="stop" class="stop" disabled>■ STOP</button>
 </div>
 <p id="programProgress" class="note">Program is not running.</p>
 <table id="selectedStageTable" class="selected-stage-table hidden" aria-label="Selected program stages">
@@ -355,7 +348,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
  <button id="plus" class="secondary" disabled>＋ SPEED</button>
 </div>
 <p class="note" style="text-align:center">Each press changes the target speed by <b id="stepText">0.1 km/h</b>.</p>
-<div class="row" style="margin-top:12px"><button id="start" class="start" disabled>▶ Manual START</button><button id="manualStop" class="stop" disabled>■ End workout</button></div>
+<div class="row" style="margin-top:12px"><button id="start" class="start" disabled>▶ Manual START</button><button id="manualStop" class="stop" disabled>■ STOP</button></div>
 <p id="controlmsg" class="note">Connect first. Controls unlock only after FTMS grants control.</p>
 </section>
 
@@ -365,7 +358,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 <dialog id="endWorkoutDialog" class="workout-dialog" aria-labelledby="endWorkoutTitle">
  <h2 id="endWorkoutTitle">End workout?</h2>
  <p id="endWorkoutMessage" class="note"></p>
- <p class="warning">For an immediate stop, use the physical STOP button or safety key.</p>
+ <p id="endWorkoutSafety" class="warning">For an immediate stop, use the physical STOP button or safety key.</p>
  <div class="row"><button id="cancelEndWorkout" class="secondary" type="button" autofocus>Cancel</button><button id="confirmEndWorkout" class="stop" type="button">End workout</button></div>
 </dialog>
 <dialog id="saveWorkoutDialog" class="workout-dialog" aria-labelledby="saveWorkoutTitle">
@@ -916,7 +909,7 @@ let beltStateKnown=false,treadmillMoving=false,motionStarting=false,beltStateChe
 // A speed value equal to the minimum target (0.8 km/h) can be reported while
 // the belt is stationary. Confirm movement using distance/elapsed-time progress.
 let lastParsedDistance=null,lastParsedElapsed=null,lastParsedCalories=null,lastMotionProgressAt=0;
-let finishedQueue=[],endUncertain=false,endingProgram=false;
+let finishedQueue=[],endUncertain=false,endingProgram=false,endDialogMode=null;
 const rawCounters=()=>({distance:lastParsedDistance,elapsed:lastParsedElapsed,calories:lastParsedCalories});
 // Last meaningful readings while the belt was moving; memory only, not periodic history.
 let workouts=[],activeWorkout=null,zeroSpeedSince=null,stopCommandPending=false,beltMonitorTick=null;
@@ -1427,15 +1420,11 @@ function controls(){
  $('hrReconnect').disabled=sensorLocked||!!hrDevice?.gatt?.connected;
  $('hrDisconnect').disabled=sensorLocked||!hrDevice?.gatt?.connected;
  $('start').disabled=!canStart;$('runProgram').disabled=!(canStart&&!programBusy&&!!selectedProgram());
- $('stop').disabled=!canStop;$('manualStop').disabled=!canStop;$('dockEndWorkout').disabled=!canStop;
- const state=$('workoutStateText');
- $('workoutStateRow').hidden=!activeWorkout&&!running&&!beltMoving&&!stopCommandPending;
- state.classList.toggle('paused',!running||stopCommandPending);
- state.textContent=stopCommandPending?'Ending workout…':activeWorkout?.status==='Paused'?(endUncertain?'Paused · live data unavailable':'Paused · console START to resume'):running?'Workout running':'Belt movement detected';
- if($('endWorkoutDialog').open)$('endWorkoutMessage').textContent=running||beltMoving?'Confirm to stop the belt and end this workout.':'The workout is paused. Confirm to end it.';
+ $('stop').disabled=!canStop;$('manualStop').disabled=!canStop;
+ syncWorkoutEndDialog();
  if($('saveWorkoutDialog').open){$('summarySafety').hidden=!running&&!beltMoving&&!!server?.connected;$('summarySafety').textContent=running||beltMoving?'Belt movement detected. Use physical STOP if needed. This summary is for the previous workout.':'Bluetooth disconnected. Verify the belt has stopped physically.';}
  $('minus').disabled=!(on&&granted&&running&&!activeProgram&&!programBusy&&!motionStarting&&!stopCommandPending&&!pending);$('plus').disabled=!(on&&granted&&running&&!activeProgram&&!programBusy&&!motionStarting&&!stopCommandPending&&!pending);
- $('controlmsg').textContent=stopCommandPending?'Ending workout — check the belt.':activeWorkout?.status==='Paused'?(endUncertain?'Live data unavailable. Check the physical treadmill.':'Workout paused. Press physical START to resume, or End workout to finish.'):!on?'Connect first.':!granted?'Waiting for control permission.':canStop?'Workout running. End workout to finish; physical STOP for immediate stop.':!beltStateKnown?'Waiting for the treadmill speed reading; start only after checking the console.':'Control granted. Start manually or run a saved program.';
+ $('controlmsg').textContent=stopCommandPending?'Ending workout — check the belt.':activeWorkout?.status==='Paused'?(endUncertain?'Live data unavailable. Check the physical treadmill.':'Workout paused. Press physical START to resume, or End workout to finish.'):!on?'Connect first.':!granted?'Waiting for control permission.':canStop?'Control granted. Use the physical STOP button for an immediate stop.':!beltStateKnown?'Waiting for the treadmill speed reading; start only after checking the console.':'Control granted. Start manually or run a saved program.';
 }
 function timeFmt(n){let h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
 function u24(d,o){return d.getUint8(o)|(d.getUint8(o+1)<<8)|(d.getUint8(o+2)<<16);}
@@ -1841,7 +1830,7 @@ function showFinishedWorkout(){
  $('summarySpeed').textContent=w.durationSeconds>0&&Number.isFinite(d.distance)?(d.distance*3600/w.durationSeconds).toFixed(2):'—';
  $('summaryHr').textContent=d.heartRateAverage??'—';
  $('summaryError').hidden=true;
- if($('endWorkoutDialog').open)$('endWorkoutDialog').close();
+ if($('endWorkoutDialog').open)$('endWorkoutDialog').close();endDialogMode=null;
  if(!$('saveWorkoutDialog').open)$('saveWorkoutDialog').showModal();
  controls();
 }
@@ -1905,7 +1894,7 @@ function resumeWorkout(){
    if(stageIndex<p.stages.length-1&&p.stages[stageIndex].speed!==p.stages[stageIndex+1].speed)scheduleStageWarning(stageRemaining);
   }
   renderStageProgress(p);startStageRamp(p,++programRunToken);
- }else $('programProgress').textContent=endingProgram?'Belt moving again. End workout when ready.':'Workout resumed.';
+ }else $('programProgress').textContent=endingProgram?'Belt moving again. Use STOP when ready.':'Program is not running.';
  void requestWakeLock();controls();log(resumedAfterMissingData?'Movement detected again; workout resumed.':'Workout resumed from treadmill console.');
 }
 
@@ -2159,14 +2148,40 @@ async function sendPriorityStop(){
  if(pending)throw Error('Previous control command did not finish');
  await command(8,[1]);
 }
+// The same dialog has two modes. STOP in the app asks for confirmation;
+// a physical stop presents a paused workout with just the End workout action.
+// Physical START is detected by FTMS notifications, independently of the dialog.
+function showWorkoutEndDialog(mode){
+ const dialog=$('endWorkoutDialog'),paused=mode==='paused';
+ endDialogMode=mode;
+ $('endWorkoutTitle').textContent=paused?'Paused':'End workout?';
+ $('endWorkoutTitle').style.color=paused?'#ffd27a':'';
+ $('endWorkoutMessage').textContent=paused
+  ? (endUncertain?'Live data unavailable. Check the treadmill physically. Press its START button to resume only when safe.':'Press START on the treadmill to resume your workout.')
+  : 'Confirm to stop the belt and end this workout.';
+ $('endWorkoutSafety').hidden=paused&&!endUncertain;
+ $('cancelEndWorkout').hidden=paused;
+ if(!dialog.open)dialog.showModal();
+}
+function syncWorkoutEndDialog(){
+ const dialog=$('endWorkoutDialog');
+ if(activeWorkout?.status==='Paused'&&!stopCommandPending&&!$('saveWorkoutDialog').open){
+  // The automatic popup also replaces an open app STOP confirmation
+  // if the physical belt stops while the user is considering it.
+  showWorkoutEndDialog('paused');
+ }else if(dialog.open&&endDialogMode==='paused'){
+  // Fresh belt movement resumes the existing workout and closes the popup.
+  dialog.close();endDialogMode=null;
+ }
+}
 function stopMotion(){
  if(stopCommandPending||(!activeWorkout&&!running&&!treadmillMoving))return;
- if(!$('endWorkoutDialog').open)$('endWorkoutDialog').showModal();
+ showWorkoutEndDialog(activeWorkout?.status==='Paused'?'paused':'end');
  controls();
 }
 async function confirmWorkoutEnd(reason='User ended workout',status='Stopped'){
  if(stopCommandPending)return;
- if($('endWorkoutDialog').open)$('endWorkoutDialog').close();
+ if($('endWorkoutDialog').open)$('endWorkoutDialog').close();endDialogMode=null;
  programRunToken++;clearProgramTick();stopCommandPending=true;endingProgram=true;controls();
  try{
   if(server?.connected&&granted&&(running||treadmillMoving||endUncertain)){
@@ -2201,7 +2216,14 @@ async function confirmWorkoutEnd(reason='User ended workout',status='Stopped'){
   alert('The belt stop was not verified. Use the physical STOP button if it is moving, then retry End workout.');
  }finally{stopCommandPending=false;controls();}
 }
-$('cancelEndWorkout').onclick=()=>$('endWorkoutDialog').close();
+$('cancelEndWorkout').onclick=()=>{
+ if(endDialogMode==='paused')return;
+ $('endWorkoutDialog').close();endDialogMode=null;
+};
+$('endWorkoutDialog').addEventListener('cancel',e=>{
+ if(endDialogMode==='paused')e.preventDefault();
+ else endDialogMode=null;
+});
 $('confirmEndWorkout').onclick=()=>void confirmWorkoutEnd();
 $('saveFinishedWorkout').onclick=()=>decideFinishedWorkout(true);
 $('discardFinishedWorkout').onclick=()=>decideFinishedWorkout(false);
@@ -2540,7 +2562,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v11' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v12' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
