@@ -190,7 +190,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .workout-dialog .row{margin-top:16px}
 .workout-dialog .metric strong{font-size:1.3rem}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-26-v12">
+<meta name="alfa-pwa-version" content="2026-12-26-v13">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -1862,7 +1862,7 @@ function finishWorkout(reason,status='Stopped'){
  if(a.count)Object.assign(w.finalData,{heartRateSource:'External BLE sensor',heartRateAt:a.lastAt,heartRateAverage:Math.round(a.sum/a.count),heartRateMinimum:a.min,heartRateMaximum:a.max,heartRateSampleCount:a.count});
  delete w.hrStats;delete w.totals;delete w.lastMotionSampleAt;delete w.fallbackSeconds;
  w.samples=[{at:w.endAt,...w.finalData}];
- activeWorkout=null;endUncertain=false;renderHrStats();setLiveWorkoutInfo('—',null);
+ activeWorkout=null;endUncertain=false;updateActiveStageHighlight();renderHrStats();setLiveWorkoutInfo('—',null);
  finishedQueue.push(w);showFinishedWorkout();
  return w;
 }
@@ -2562,7 +2562,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v12' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v13' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
