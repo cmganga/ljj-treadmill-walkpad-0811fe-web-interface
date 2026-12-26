@@ -183,8 +183,18 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 #wakeState[data-state="error"]{color:#ffd166}
 #wakeDetail{margin:3px 0 6px;font-size:.69rem;overflow-wrap:anywhere;color:#ffd166}
 [hidden]{display:none!important}
+/* Workout state and explicit end/save choices. */
+.workout-state-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+.workout-state-row[hidden]{display:none}
+#workoutStateText{font-size:.82rem;font-weight:700;color:#83f0bd}
+#workoutStateText.paused{color:#ffd27a}
+.workout-dialog{width:min(92vw,420px);max-height:85dvh;overflow:auto;margin:auto;border:1px solid #40516b;border-radius:16px;background:var(--p);color:var(--t);padding:19px;box-shadow:0 20px 70px #0008}
+.workout-dialog::backdrop{background:#060b15b8}
+.workout-dialog h2{font-size:1.15rem;margin:0 0 9px}
+.workout-dialog .row{margin-top:16px}
+.workout-dialog .metric strong{font-size:1.3rem}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-25-v10">
+<meta name="alfa-pwa-version" content="2026-12-26-v11">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -205,9 +215,12 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 </div>
 <div id="wakeRow" class="wake-row" hidden><span id="wakeState" role="status">Screen: checking</span><button id="wakeRetry" type="button" class="small secondary">Keep awake</button></div>
 <p id="wakeDetail" hidden></p>
+<div id="workoutStateRow" class="workout-state-row" hidden>
+ <span id="workoutStateText" role="status"></span><button id="dockEndWorkout" class="small stop" type="button" disabled>End workout</button>
+</div>
 <div id="workoutDataView">
 <div class="grid live-program-row">
- <div class="metric"><small>Running program</small><strong id="liveProgramName">—</strong></div>
+ <div class="metric"><small>Workout program</small><strong id="liveProgramName">—</strong></div>
  <div class="metric"><small>Targeted time</small><strong id="liveTargetTime">—</strong></div>
 </div>
 <div class="grid live-grid">
@@ -306,7 +319,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 <div id="selectedProgramDetails" class="note"></div>
 <div class="row" style="margin-top:10px">
  <button id="runProgram" class="start" disabled>▶ START PROGRAM</button>
- <button id="stop" class="stop" disabled>■ STOP</button>
+ <button id="stop" class="stop" disabled>■ End workout</button>
 </div>
 <p id="programProgress" class="note">Program is not running.</p>
 <table id="selectedStageTable" class="selected-stage-table hidden" aria-label="Selected program stages">
@@ -342,13 +355,34 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
  <button id="plus" class="secondary" disabled>＋ SPEED</button>
 </div>
 <p class="note" style="text-align:center">Each press changes the target speed by <b id="stepText">0.1 km/h</b>.</p>
-<div class="row" style="margin-top:12px"><button id="start" class="start" disabled>▶ Manual START</button><button id="manualStop" class="stop" disabled>■ STOP</button></div>
+<div class="row" style="margin-top:12px"><button id="start" class="start" disabled>▶ Manual START</button><button id="manualStop" class="stop" disabled>■ End workout</button></div>
 <p id="controlmsg" class="note">Connect first. Controls unlock only after FTMS grants control.</p>
 </section>
 
 <section class="panel"><h2>Connection details</h2><p id="features" class="note">FTMS features not yet read.</p><p id="log" class="note">Waiting for connection.</p></section>
 <footer>FTMS 0x1826 · Treadmill Data 0x2ACD · Control Point 0x2AD9</footer>
 </main>
+<dialog id="endWorkoutDialog" class="workout-dialog" aria-labelledby="endWorkoutTitle">
+ <h2 id="endWorkoutTitle">End workout?</h2>
+ <p id="endWorkoutMessage" class="note"></p>
+ <p class="warning">For an immediate stop, use the physical STOP button or safety key.</p>
+ <div class="row"><button id="cancelEndWorkout" class="secondary" type="button" autofocus>Cancel</button><button id="confirmEndWorkout" class="stop" type="button">End workout</button></div>
+</dialog>
+<dialog id="saveWorkoutDialog" class="workout-dialog" aria-labelledby="saveWorkoutTitle">
+ <h2 id="saveWorkoutTitle">Workout summary</h2>
+ <p id="completedWorkoutName" class="note"></p>
+ <div class="grid">
+  <div class="metric"><small>Duration (moving)</small><strong id="summaryDuration">—</strong></div>
+  <div class="metric"><small>Distance (km)</small><strong id="summaryDistance">—</strong></div>
+  <div class="metric"><small>Calories (kcal)</small><strong id="summaryCalories">—</strong></div>
+  <div class="metric"><small>Average speed (km/h)</small><strong id="summarySpeed">—</strong></div>
+  <div class="metric"><small>Average sensor HR (bpm)</small><strong id="summaryHr">—</strong></div>
+ </div>
+ <p id="summarySafety" class="warning" hidden></p>
+ <p class="note">Save this workout to history, or discard it?</p>
+ <div class="row"><button id="discardFinishedWorkout" class="stop" type="button">Discard</button><button id="saveFinishedWorkout" class="start" type="button" autofocus>Save</button></div>
+ <p id="summaryError" class="note" role="status" hidden></p>
+</dialog>
 <script>
 (()=> {
 const U={svc:0x1826,data:0x2ACD,feature:0x2ACC,range:0x2AD4,cp:0x2AD9};
@@ -822,7 +856,7 @@ function startStageRamp(p,token){
   if(stageRampWorker===worker)stageRampWorker=null;
   // If a newer stage started while this worker was finishing, resume
   // from the latest acknowledged target, never from an obsolete stage.
-  if(rampIsCurrent(p,token)&&stageSpeedIndex(target)!==stageSpeedIndex(p.stages[stageIndex].speed))startStageRamp(p,token);
+  if(rampIsCurrent(p,programRunToken)&&stageSpeedIndex(target)!==stageSpeedIndex(p.stages[stageIndex].speed))startStageRamp(p,programRunToken);
  });
 }
 // Web Audio context is prepared from the user's START PROGRAM gesture so
@@ -844,7 +878,7 @@ function cancelStageWarning(){
 }
 function updateActiveStageHighlight(){
  const rows=$('selectedStageRows');
- const current=running&&activeProgram&&activeProgram.id===selectedId&&tick!==null?confirmedStageIndex:-1;
+ const current=activeWorkout&&activeProgram&&activeProgram.id===selectedId?stageIndex:-1;
  Array.from(rows.children).forEach((row,i)=>{
   const active=i===current;
   row.classList.toggle('active-stage',active);
@@ -853,12 +887,12 @@ function updateActiveStageHighlight(){
  });
 }
 function clearProgramTick(){clearInterval(tick);tick=null;cancelStageWarning();confirmedStageIndex=-1;updateActiveStageHighlight();}
-function scheduleStageWarning(){
+function scheduleStageWarning(count=3){
  const ctx=stageWarningAudioContext;
  if(!ctx||ctx.state!=='running')return;
  cancelStageWarning();
  const start=ctx.currentTime+0.02;
- for(let i=0;i<3;i++){
+ for(let i=0;i<count;i++){
   try{
    const at=start+i;
    const oscillator=ctx.createOscillator(),gain=ctx.createGain();
@@ -881,7 +915,9 @@ let dataNotificationCount=0,lastDataNotificationAt=0,lastSpeedNotificationAt=0;
 let beltStateKnown=false,treadmillMoving=false,motionStarting=false,beltStateChecking=false;
 // A speed value equal to the minimum target (0.8 km/h) can be reported while
 // the belt is stationary. Confirm movement using distance/elapsed-time progress.
-let lastParsedDistance=null,lastParsedElapsed=null,lastMotionProgressAt=0;
+let lastParsedDistance=null,lastParsedElapsed=null,lastParsedCalories=null,lastMotionProgressAt=0;
+let finishedQueue=[],endUncertain=false,endingProgram=false;
+const rawCounters=()=>({distance:lastParsedDistance,elapsed:lastParsedElapsed,calories:lastParsedCalories});
 // Last meaningful readings while the belt was moving; memory only, not periodic history.
 let workouts=[],activeWorkout=null,zeroSpeedSince=null,stopCommandPending=false,beltMonitorTick=null;
 const BELT_STOP_CONFIRM_MS=3000;
@@ -992,9 +1028,10 @@ function updateZoneReadout(now=Date.now()){
  $('zoneCurrentLabel').textContent=!result?'—':result.zone===-1?'Below Z0':result.zone===6?'Above Z5':'Zone '+result.zone;
  $('zoneCurrentName').textContent=!result?(heartMonitoringWanted()?'Waiting for data':'Sensor disconnected'):result.zone===-1?'Below range':result.zone===6?'Above range':names[result.zone];
  $('zoneCurrentLabel').style.color=result&&result.zone>=0&&result.zone<=5?ZONE_COLORS[result.zone]:'';
- const elapsedAvailable=hrView==='zones'&&!!server?.connected&&Number.isFinite(lastParsedElapsed);
+ const elapsed=activeWorkout?activeWorkout.totals.elapsed??activeWorkout.fallbackSeconds:lastParsedElapsed;
+ const elapsedAvailable=hrView==='zones'&&!!server?.connected&&Number.isFinite(elapsed);
  $('zoneElapsed').hidden=!elapsedAvailable;
- $('zoneElapsedValue').textContent=elapsedAvailable?timeFmt(lastParsedElapsed):'—';
+ $('zoneElapsedValue').textContent=elapsedAvailable?timeFmt(Math.floor(elapsed)):'—';
 }
 function renderHrZones(){updateZoneReadout();queueZoneDraw();}
 function renderHrStats(){
@@ -1382,35 +1419,36 @@ function disconnectHr(){
 function controls(){
  const on=!!(server&&server.connected);
  const beltMoving=beltStateKnown&&treadmillMoving;
- const canStart=on&&granted&&!running&&!beltMoving&&!motionStarting&&!beltStateChecking&&!hrBusy&&!stopCommandPending&&!programBusy&&!pending;
- const canStop=on&&granted&&(running||beltMoving)&&!stopCommandPending;
+ const canStart=on&&granted&&!activeWorkout&&!finishedQueue.length&&!running&&!beltMoving&&!motionStarting&&!beltStateChecking&&!hrBusy&&!stopCommandPending&&!programBusy&&!pending;
+ const canStop=(!!activeWorkout||(on&&granted&&(running||beltMoving)))&&!stopCommandPending;
  $('connect').disabled=on||connecting||disconnectInProgress||hrBusy;$('reconnect').disabled=on||connecting||disconnectInProgress||hrBusy;$('disconnect').disabled=!on||connecting||disconnectInProgress||hrBusy||running||motionStarting||programBusy||stopCommandPending||!!pending||treadmillMoving||!!activeWorkout;
  const sensorLocked=hrBusy||connecting||disconnectInProgress||running||treadmillMoving||motionStarting||programBusy||stopCommandPending;
  $('hrConnect').disabled=sensorLocked||!!hrDevice?.gatt?.connected;
  $('hrReconnect').disabled=sensorLocked||!!hrDevice?.gatt?.connected;
  $('hrDisconnect').disabled=sensorLocked||!hrDevice?.gatt?.connected;
  $('start').disabled=!canStart;$('runProgram').disabled=!(canStart&&!programBusy&&!!selectedProgram());
- $('stop').disabled=!canStop;$('manualStop').disabled=!canStop;
+ $('stop').disabled=!canStop;$('manualStop').disabled=!canStop;$('dockEndWorkout').disabled=!canStop;
+ const state=$('workoutStateText');
+ $('workoutStateRow').hidden=!activeWorkout&&!running&&!beltMoving&&!stopCommandPending;
+ state.classList.toggle('paused',!running||stopCommandPending);
+ state.textContent=stopCommandPending?'Ending workout…':activeWorkout?.status==='Paused'?(endUncertain?'Paused · live data unavailable':'Paused · console START to resume'):running?'Workout running':'Belt movement detected';
+ if($('endWorkoutDialog').open)$('endWorkoutMessage').textContent=running||beltMoving?'Confirm to stop the belt and end this workout.':'The workout is paused. Confirm to end it.';
+ if($('saveWorkoutDialog').open){$('summarySafety').hidden=!running&&!beltMoving&&!!server?.connected;$('summarySafety').textContent=running||beltMoving?'Belt movement detected. Use physical STOP if needed. This summary is for the previous workout.':'Bluetooth disconnected. Verify the belt has stopped physically.';}
  $('minus').disabled=!(on&&granted&&running&&!activeProgram&&!programBusy&&!motionStarting&&!stopCommandPending&&!pending);$('plus').disabled=!(on&&granted&&running&&!activeProgram&&!programBusy&&!motionStarting&&!stopCommandPending&&!pending);
- $('controlmsg').textContent=!on?'Connect first.':!granted?'Waiting for control permission.':canStop?'Treadmill belt is moving or the app is running. Use STOP if needed.':!beltStateKnown?'Waiting for the treadmill speed reading; start only after checking the console.':'Control granted. Start manually or run a saved program.';
+ $('controlmsg').textContent=stopCommandPending?'Ending workout — check the belt.':activeWorkout?.status==='Paused'?(endUncertain?'Live data unavailable. Check the physical treadmill.':'Workout paused. Press physical START to resume, or End workout to finish.'):!on?'Connect first.':!granted?'Waiting for control permission.':canStop?'Workout running. End workout to finish; physical STOP for immediate stop.':!beltStateKnown?'Waiting for the treadmill speed reading; start only after checking the console.':'Control granted. Start manually or run a saved program.';
 }
 function timeFmt(n){let h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
 function u24(d,o){return d.getUint8(o)|(d.getUint8(o+1)<<8)|(d.getUint8(o+2)<<16);}
 function updateBeltMovementState(){
  const now=Date.now();
  const progressFresh=lastMotionProgressAt>0&&(now-lastMotionProgressAt)<=BELT_STOP_CONFIRM_MS;
- // Once an app workout has confirmed movement, use actual distance/time
- // progression to decide whether the belt is still moving. The minimum
- // target speed can remain displayed even after the belt has stopped.
  if(running&&activeWorkout&&activeWorkout.everMoving){
   treadmillMoving=progressFresh;
-  if(!progressFresh&&!stopCommandPending){
-   if(zeroSpeedSince===null)zeroSpeedSince=now-BELT_STOP_CONFIRM_MS;
-   handleExternalStop();
-  }
+  if(!progressFresh&&!stopCommandPending)handleExternalStop();
  }else if(!running){
   treadmillMoving=progressFresh;
  }
+ if(activeWorkout?.status==='Paused')endUncertain=now-lastDataNotificationAt>BELT_STOP_CONFIRM_MS;
  controls();
 }
 function startBeltMovementMonitor(){
@@ -1421,55 +1459,74 @@ function stopBeltMovementMonitor(){
  if(beltMonitorTick){clearInterval(beltMonitorTick);beltMonitorTick=null;}
 }
 
+// Accumulate raw counter increments, rather than replacing the whole workout
+// with the console's (possibly reset) counters. No periodic history writes.
+function addWorkoutCounters(w,previous,current,now){
+ for(const key of ['distance','elapsed','calories']){
+  const value=current[key],before=previous[key];
+  if(!Number.isFinite(value))continue;
+  const delta=Number.isFinite(before)?(value>=before?value-before:value):0;
+  w.totals[key]=(w.totals[key]??0)+Math.max(0,delta);
+ }
+ // Fallback only for devices without an elapsed-time counter.
+ if(current.elapsed===null&&w.lastMotionSampleAt&&now-w.lastMotionSampleAt<=BELT_STOP_CONFIRM_MS)
+  w.fallbackSeconds+=(now-w.lastMotionSampleAt)/1000;
+ w.lastMotionSampleAt=now;
+ w.everMoving=true;
+ w.lastMovingData={...liveDataCopy(),speed:liveSnapshot.speed>0?liveSnapshot.speed:(w.lastMovingData?.speed??null),distance:w.totals.distance===null?null:Number(w.totals.distance.toFixed(3)),elapsed:Math.floor(w.totals.elapsed??w.fallbackSeconds),calories:w.totals.calories};
+}
+function paintWorkoutData(){
+ const w=activeWorkout;
+ if(!w)return;
+ const total=w.totals;
+ $('distance').textContent=total.distance===null?'—':total.distance.toFixed(2);
+ $('time').textContent=timeFmt(Math.floor(total.elapsed??w.fallbackSeconds));
+ $('calories').textContent=total.calories===null?'—':Math.round(total.calories);
+ if(hrView==='zones')updateZoneReadout();
+}
 function parseData(v){
  let d=new DataView(v.buffer,v.byteOffset,v.byteLength);if(d.byteLength<2)return;
  let f=d.getUint16(0,true),o=2,s=null,dist=null,cal=null,eh=null,hr=null,t=null;
- if(!(f&1)){s=d.getUint16(o,true)/100;o+=2;} if(f&2)o+=2;
- if(f&4){dist=u24(d,o)/1000;o+=3;} if(f&8)o+=4;if(f&16)o+=4;if(f&32)o++;if(f&64)o++;
- if(f&128){cal=d.getUint16(o,true);eh=d.getUint16(o+2,true);o+=5;} if(f&256){hr=d.getUint8(o);o++;} if(f&512)o++;if(f&1024){t=d.getUint16(o,true);o+=2;}
- // Detect real belt movement from increasing distance or elapsed time.
- // A stationary console may report its minimum target speed (0.8 km/h), so
- // speed alone at the minimum is not proof that the belt is moving.
- const now=Date.now();
- if(dist!==null){
-  if(lastParsedDistance!==null&&dist>lastParsedDistance+0.0005)lastMotionProgressAt=now;
-  lastParsedDistance=dist;
-  $('distance').textContent=dist.toFixed(2);liveSnapshot.distance=Number(dist.toFixed(2));
- }
- if(t!==null){
-  if(lastParsedElapsed!==null&&t>lastParsedElapsed)lastMotionProgressAt=now;
-  lastParsedElapsed=t;
-  if(hrView==='zones')updateZoneReadout(now);
-  $('time').textContent=`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;liveSnapshot.elapsed=t;
- }
- if(s!==null){
-  liveSnapshot.speed=Number(s.toFixed(1));lastSpeedNotificationAt=now;
-  beltStateKnown=true;
-  const progressIsFresh=lastMotionProgressAt>0&&(now-lastMotionProgressAt)<=BELT_STOP_CONFIRM_MS;
-  treadmillMoving=(running&&activeWorkout&&activeWorkout.everMoving)?progressIsFresh:((s>min+0.2)||progressIsFresh);
-  // Do not display the idle minimum-speed target as if the belt were moving.
-  $('speed').textContent=(!treadmillMoving&&s<=min+0.2)?'0.0':s.toFixed(1);
-  beltStateChecking=false;
-  controls();
- }
- if(cal!==null){$('calories').textContent=cal;liveSnapshot.calories=cal;}
+ try{
+  if(!(f&1)){s=d.getUint16(o,true)/100;o+=2;} if(f&2)o+=2;
+  if(f&4){dist=u24(d,o)/1000;o+=3;} if(f&8)o+=4;if(f&16)o+=4;if(f&32)o++;if(f&64)o++;
+  if(f&128){cal=d.getUint16(o,true);eh=d.getUint16(o+2,true);o+=5;} if(f&256){hr=d.getUint8(o);o++;} if(f&512)o++;if(f&1024){t=d.getUint16(o,true);o+=2;}
+ }catch(e){return;}
+ const now=Date.now(),previous=rawCounters();
+ const progress=(dist!==null&&previous.distance!==null&&dist>previous.distance+0.0005)||(t!==null&&previous.elapsed!==null&&t>previous.elapsed);
+ const reset=(dist!==null&&previous.distance!==null&&dist<previous.distance)||(t!==null&&previous.elapsed!==null&&t<previous.elapsed);
+ if(progress&&s!==0)lastMotionProgressAt=now;
+ else if(s===0||reset)lastMotionProgressAt=0;
+ if(dist!==null){lastParsedDistance=dist;liveSnapshot.distance=dist;$('distance').textContent=dist.toFixed(2);}
+ if(t!==null){lastParsedElapsed=t;liveSnapshot.elapsed=t;$('time').textContent=timeFmt(t);}
+ if(cal!==null){lastParsedCalories=cal;liveSnapshot.calories=cal;$('calories').textContent=cal;}
  if(eh!==null){$('energy').textContent=eh;liveSnapshot.energy=eh;}
- // The FTMS hand-sensor field is parsed but deliberately never displayed or saved.
+ if(s!==null){
+  liveSnapshot.speed=Number(s.toFixed(1));lastSpeedNotificationAt=now;beltStateKnown=true;beltStateChecking=false;
+ }
+ const fresh=lastMotionProgressAt>0&&now-lastMotionProgressAt<=BELT_STOP_CONFIRM_MS;
+ treadmillMoving=s===0?false:(running||activeWorkout?fresh:(fresh||(s!==null&&s>min+0.2)));
+ if(s!==null)$('speed').textContent=treadmillMoving?s.toFixed(1):'0.0';
  checkHrFreshness();
- // Capture console-started sessions when actual counter progress is observed.
- if(!running&&!motionStarting&&!programBusy&&!stopCommandPending&&!disconnectInProgress&&server?.connected&&lastMotionProgressAt===now){
-  running=true;treadmillMoving=true;startWorkoutRecord('Manual control');void requestWakeLock();controls();
+ // Starting or resuming from the console requires fresh counter progress;
+ // a stationary target speed alone must never start a workout or a ramp.
+ if(!running&&!motionStarting&&!stopCommandPending&&!disconnectInProgress&&server?.connected&&progress&&s!==0){
+  if(activeWorkout?.status==='Paused')resumeWorkout();
+  else if(!activeWorkout&&!programBusy){
+   running=true;treadmillMoving=true;startWorkoutRecord('Manual control');
+   if(s!==null){target=Math.max(min,Math.min(max,s));$('target').textContent=target.toFixed(1);}
+   void requestWakeLock();
+  }
  }
- // Cache the latest live values only while the belt is moving. The treadmill
- // may reset distance/time/calories to zero immediately after STOP.
- if(treadmillMoving&&(!wakeLock||wakeLock.released))void syncWakeLock();
- if(running&&activeWorkout&&treadmillMoving){
-  activeWorkout.everMoving=true;
-  activeWorkout.lastMovingData=liveDataCopy();
+ if(activeWorkout&&running&&((treadmillMoving&&s!==0)||(progress&&s===0&&!reset))){
+  // Even during a confirmed end command, retain genuine final moving data.
+  // Reset fields while stopped are never substituted for workout totals.
+  addWorkoutCounters(activeWorkout,previous,{distance:dist,elapsed:t,calories:cal},now);
+  if(!wakeLock||wakeLock.released)void syncWakeLock();
  }
- if(running&&activeWorkout&&activeWorkout.everMoving&&!stopCommandPending){
-  updateBeltMovementState();
- }
+ if(running&&activeWorkout&&activeWorkout.everMoving&&!stopCommandPending&&(!fresh||s===0))handleExternalStop();
+ paintWorkoutData();
+ controls();
 }
 function response(e){
  let b=new Uint8Array(e.target.value.buffer,e.target.value.byteOffset,e.target.value.byteLength);
@@ -1489,7 +1546,7 @@ async function setSpeed(k){
 }
 
 // Health Connect export. Keep real Polar H10 samples in memory during motion,
- // then commit one trace at STOP, separately from the existing final snapshot.
+ // then commit one trace only when Save is selected.
  let hcDbPromise=null,hcWrites=new Map();
  function openHcDb(){
   if(hcDbPromise)return hcDbPromise;
@@ -1544,13 +1601,13 @@ async function setSpeed(k){
    polarH10:samples};
  }
  async function exportHealthWorkout(w,button){
-  if(running||treadmillMoving||motionStarting||stopCommandPending)return alert('Stop the treadmill completely before exporting.');
+  if(activeWorkout||running||treadmillMoving||motionStarting||stopCommandPending)return alert('Stop the treadmill completely before exporting.');
   button.disabled=true;const original=button.textContent;button.textContent='Preparing…';
   try{
    if(hcWrites.has(w.id))await hcWrites.get(w.id);
    let trace=null;
    try{trace=await hcTransaction('readonly',store=>store.get(w.id));}catch(e){console.warn('Polar export trace unavailable',e);}
-   if(running||treadmillMoving||motionStarting||stopCommandPending)return alert('Stop the treadmill before exporting.');
+   if(activeWorkout||running||treadmillMoving||motionStarting||stopCommandPending)return alert('Stop the treadmill before exporting.');
    const data=buildHcExport(w,trace);
    const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
    const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -1574,9 +1631,9 @@ async function setSpeed(k){
 }
 function saveWorkouts(){
  try{
-  workouts=workouts.slice(0,100);
-  localStorage.setItem(WORKOUT_STORE,JSON.stringify(workouts));
- }catch(e){log('Workout history could not be saved: '+e.message);}
+  const next=workouts.slice(0,100);
+  localStorage.setItem(WORKOUT_STORE,JSON.stringify(next));workouts=next;return true;
+ }catch(e){log('Workout history could not be saved: '+e.message);return false;}
 }
 function formatStamp(value){
  if(!value)return '—';
@@ -1760,63 +1817,98 @@ function setLiveWorkoutInfo(programName='—',targetMinutes=null){
  $('liveTargetTime').textContent=Number.isFinite(targetMinutes)&&targetMinutes>0?`${targetMinutes} min`:'—';
 }
 function startWorkoutRecord(programName,programId=null,targetMinutes=null){
+ if(activeWorkout)return;
  setLiveWorkoutInfo(programName||'Workout',targetMinutes);
  const now=new Date().toISOString();
  activeWorkout={
   id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())),
   programName:programName||'Workout',programId:programId||null,status:'In progress',reason:'',
   startAt:now,endAt:null,lastSavedAt:now,durationSeconds:0,
-  finalData:liveDataCopy(),samples:[],everMoving:false,lastMovingData:null,
+  finalData:null,samples:[],everMoving:false,lastMovingData:null,
+  totals:{distance:null,elapsed:null,calories:null},lastMotionSampleAt:0,fallbackSeconds:0,
   hcPolar:[],hrStats:{count:0,sum:0,min:null,max:null,last:null,lastAt:null}
  };
- renderHrStats();
- // No periodic recording: keep only the final live reading when the workout stops.
- zeroSpeedSince=null;
+ endUncertain=false;renderHrStats();
  startBeltMovementMonitor();
+}
+function showFinishedWorkout(){
+ const w=finishedQueue[0];if(!w)return;
+ const d=w.finalData;
+ $('completedWorkoutName').textContent=w.programName+' · '+w.reason;
+ $('summaryDuration').textContent=timeFmt(w.durationSeconds);
+ $('summaryDistance').textContent=Number.isFinite(d.distance)?d.distance.toFixed(2):'—';
+ $('summaryCalories').textContent=Number.isFinite(d.calories)?Math.round(d.calories):'—';
+ $('summarySpeed').textContent=w.durationSeconds>0&&Number.isFinite(d.distance)?(d.distance*3600/w.durationSeconds).toFixed(2):'—';
+ $('summaryHr').textContent=d.heartRateAverage??'—';
+ $('summaryError').hidden=true;
+ if($('endWorkoutDialog').open)$('endWorkoutDialog').close();
+ if(!$('saveWorkoutDialog').open)$('saveWorkoutDialog').showModal();
+ controls();
+}
+function decideFinishedWorkout(save){
+ const finished=finishedQueue[0];if(!finished)return;
+ if(save){
+  // Persist one snapshot first. If storage fails, keep the summary open
+  // so the user can retry without losing the unsaved workout.
+  const {hcPolar,...record}=finished;
+  workouts.unshift(record);
+  if(!saveWorkouts()){
+   workouts.shift();$('summaryError').textContent='Could not save. Free storage and try again, or choose Discard.';$('summaryError').hidden=false;return;
+  }
+  persistHcTrace({...record,hcPolar});
+  renderWorkoutHistory();log('Workout saved to history.');
+ }else log('Workout discarded. Nothing added to history.');
+ finishedQueue.shift();$('saveWorkoutDialog').close();
+ if(finishedQueue.length)showFinishedWorkout();
+ controls();
 }
 function finishWorkout(reason,status='Stopped'){
  if(!activeWorkout)return;
- activeWorkout.status=status;
- activeWorkout.reason=reason;
- activeWorkout.endAt=new Date().toISOString();
- activeWorkout.lastSavedAt=activeWorkout.endAt;
- activeWorkout.durationSeconds=Math.max(0,Math.floor((new Date(activeWorkout.endAt)-new Date(activeWorkout.startAt))/1000));
- // Save exactly one final snapshot: prefer the latest reading captured
- // while the belt was moving, because the console may zero its counters on STOP.
- activeWorkout.finalData=activeWorkout.lastMovingData||liveDataCopy();
- const a=activeWorkout.hrStats;
- // The last valid sensor reading during movement, with its measurement time.
- // Never substitute an idle or hand-grip reading when no sensor sample exists.
- activeWorkout.finalData.heartRate=a.last;
- if(a.count){
-  Object.assign(activeWorkout.finalData,{heartRateSource:'External BLE sensor',
-   heartRateAt:a.lastAt,heartRateAverage:Math.round(a.sum/a.count),
-   heartRateMinimum:a.min,heartRateMaximum:a.max,heartRateSampleCount:a.count});
- }
- delete activeWorkout.hrStats;
- activeWorkout.samples=[{at:activeWorkout.endAt,...activeWorkout.finalData}];
- const finished=activeWorkout;activeWorkout=null;zeroSpeedSince=null;stopBeltMovementMonitor();renderHrStats();
- setLiveWorkoutInfo('—',null);
- workouts.unshift(finished);
- persistHcTrace(finished);
- saveWorkouts();renderWorkoutHistory();
- return finished;
+ const w=activeWorkout;
+ w.status=status;w.reason=reason;w.endAt=new Date().toISOString();w.lastSavedAt=w.endAt;
+ w.durationSeconds=Math.max(0,Math.floor(w.totals.elapsed??w.fallbackSeconds));
+ w.finalData=w.lastMovingData||{speed:null,distance:w.totals.distance,elapsed:w.durationSeconds,calories:w.totals.calories,energy:null,heartRate:null};
+ const a=w.hrStats;
+ w.finalData.heartRate=a.last;
+ if(a.count)Object.assign(w.finalData,{heartRateSource:'External BLE sensor',heartRateAt:a.lastAt,heartRateAverage:Math.round(a.sum/a.count),heartRateMinimum:a.min,heartRateMaximum:a.max,heartRateSampleCount:a.count});
+ delete w.hrStats;delete w.totals;delete w.lastMotionSampleAt;delete w.fallbackSeconds;
+ w.samples=[{at:w.endAt,...w.finalData}];
+ activeWorkout=null;endUncertain=false;renderHrStats();setLiveWorkoutInfo('—',null);
+ finishedQueue.push(w);showFinishedWorkout();
+ return w;
 }
 function handleExternalStop(){
  if(!running||!activeWorkout||stopCommandPending)return;
- // Prevent runSelected() from continuing its startup delay and re-enabling
- // a saved program after this physical stop has already been detected.
- programRunToken++;
- stopCommandPending=true;
- clearProgramTick();
- running=false;activeProgram=null;programBusy=false;treadmillMoving=false;
- finishWorkout('Treadmill stopped using its own controls','Stopped externally');
- releaseWakeLock();
- $('programProgress').textContent='Workout stopped by treadmill controls.';
- log('Treadmill stop detected from live speed data. Workout saved.');
- stopCommandPending=false;
- controls();
+ programRunToken++;clearProgramTick();
+ running=false;treadmillMoving=false;activeWorkout.status='Paused';
+ activeWorkout.lastMotionSampleAt=0;
+ endUncertain=Date.now()-lastDataNotificationAt>BELT_STOP_CONFIRM_MS;
+ programBusy=!!activeProgram;
+ $('speed').textContent='0.0';
+ paintWorkoutData();updateActiveStageHighlight();
+ $('programProgress').textContent=activeProgram?activeProgram.name+' · Paused · Stage '+(stageIndex+1)+' · '+timeFmt(stageRemaining)+' remaining':'Workout paused. Restart with the treadmill console to resume.';
+ log('Workout paused; data retained in memory.');controls();
 }
+function resumeWorkout(){
+ if(activeWorkout?.status!=='Paused'||stopCommandPending)return;
+ const resumedAfterMissingData=endUncertain;
+ activeWorkout.status='In progress';running=true;treadmillMoving=true;endUncertain=false;
+ activeWorkout.lastMotionSampleAt=0;
+ if(Number.isFinite(liveSnapshot.speed)){target=Math.max(min,Math.min(max,liveSnapshot.speed));$('target').textContent=target.toFixed(1);}
+ // Never issue START here. The user has already started the physical belt.
+ // A fresh movement signal is required before restarting the stage clock.
+ if(activeProgram&&!endingProgram){
+  const p=activeProgram;programBusy=true;
+  confirmedStageIndex=stageIndex;tick=setInterval(programTick,1000);updateActiveStageHighlight();
+  if(stageRemaining===1||stageRemaining===2||stageRemaining===3){
+   // Warning schedule remains tied to actual remaining stage time.
+   if(stageIndex<p.stages.length-1&&p.stages[stageIndex].speed!==p.stages[stageIndex+1].speed)scheduleStageWarning(stageRemaining);
+  }
+  renderStageProgress(p);startStageRamp(p,++programRunToken);
+ }else $('programProgress').textContent=endingProgram?'Belt moving again. End workout when ready.':'Workout resumed.';
+ void requestWakeLock();controls();log(resumedAfterMissingData?'Movement detected again; workout resumed.':'Workout resumed from treadmill console.');
+}
+
 
 async function connect(reuse=false){
  if(connecting||disconnectInProgress||hrBusy||server?.connected)return;
@@ -1845,7 +1937,7 @@ async function connect(reuse=false){
   dev.addEventListener('gattserverdisconnected',deviceDisconnectHandler);
   server=await dev.gatt.connect();svc=await server.getPrimaryService(U.svc);
   beltStateKnown=false;treadmillMoving=false;beltStateChecking=true;lastSpeedNotificationAt=0;
-  lastParsedDistance=null;lastParsedElapsed=null;lastMotionProgressAt=0;
+  lastParsedDistance=null;lastParsedElapsed=null;lastParsedCalories=null;lastMotionProgressAt=0;
   if(hrView==='zones')updateZoneReadout();
   data=await svc.getCharacteristic(U.data);cp=await svc.getCharacteristic(U.cp);
   cp.addEventListener('characteristicvaluechanged',response);await cp.startNotifications();
@@ -1896,8 +1988,8 @@ function disconnected(){
  programRunToken++;
  if(pending){clearTimeout(pending.timer);pending.reject(new Error('Bluetooth disconnected while waiting for FTMS response'));pending=null;}
  clearProgramTick();stopBeltMovementMonitor();
- if(running&&activeWorkout)finishWorkout('Bluetooth connection lost','Interrupted');
- releaseWakeLock();granted=false;setConnectionNav(false);running=false;activeProgram=null;programBusy=false;
+ if(activeWorkout){running=false;treadmillMoving=false;finishWorkout('Bluetooth connection lost — check physical belt','Interrupted');}
+ releaseWakeLock();granted=false;setConnectionNav(false);running=false;activeProgram=null;programBusy=false;endingProgram=false;
  try{if(data&&dataHandler)data.removeEventListener('characteristicvaluechanged',dataHandler);}catch(e){}
  try{if(cp)cp.removeEventListener('characteristicvaluechanged',response);}catch(e){}
  if(dev&&deviceDisconnectHandler)dev.removeEventListener('gattserverdisconnected',deviceDisconnectHandler);
@@ -1937,7 +2029,8 @@ async function disconnect(){
  finally{disconnectInProgress=false;controls();}
 }
 async function beginMotion(speed,label,programName='Manual control',programId=null,targetMinutes=null){
- if(!granted||running)return false;
+ if(!granted||running||activeWorkout||finishedQueue.length)return false;
+ const motionToken=programRunToken;
  const safetyPrompt =
   `SAFETY CHECK — ${label}\n\n`+
   `Before starting, confirm all of the following:\n`+
@@ -1959,6 +2052,7 @@ async function beginMotion(speed,label,programName='Manual control',programId=nu
   const dataBaseline=dataNotificationCount;
   const startIssuedAt=Date.now();
   await requestWakeLock();
+  if(motionToken!==programRunToken||!server?.connected){motionStarting=false;controls();return false;}
   // Start at the treadmill's supported minimum; some FTMS treadmills reset
   // their speed target when the START command is received.
   try{
@@ -1968,6 +2062,7 @@ async function beginMotion(speed,label,programName='Manual control',programId=nu
    // for the full watchdog period; if data does arrive, preserve the original
    // command error rather than attempting to start with an unconfirmed speed.
    const freshDuringSetSpeedWait=await waitForFreshData(dataBaseline,10000,startIssuedAt);
+   if(motionToken!==programRunToken){motionStarting=false;controls();return false;}
    if(!freshDuringSetSpeedWait){
     running=false;activeProgram=null;programBusy=false;motionStarting=false;
     clearProgramTick();await releaseWakeLock();controls();
@@ -1990,6 +2085,8 @@ async function beginMotion(speed,label,programName='Manual control',programId=nu
   // not sufficient: some consoles acknowledge START while remaining idle.
   // Capture the command result so a missing acknowledgement cannot create
   // an unhandled rejection while the live-data watchdog is running.
+  const startBaseline=rawCounters();
+  if(motionToken!==programRunToken||!server?.connected){motionStarting=false;controls();return false;}
   const startCommandResult=command(7).then(
    ()=>({ok:true}),
    error=>({ok:false,error})
@@ -1999,6 +2096,7 @@ async function beginMotion(speed,label,programName='Manual control',programId=nu
   // including notifications received while Set Speed / START are awaiting.
   const freshDataReceived=await waitForFreshData(dataBaseline,10000,startIssuedAt);
   const startResult=await startCommandResult;
+  if(motionToken!==programRunToken){motionStarting=false;controls();return false;}
   startAccepted=startResult.ok||freshDataReceived;
   if(!freshDataReceived){
    running=false;activeProgram=null;programBusy=false;motionStarting=false;
@@ -2010,6 +2108,7 @@ async function beginMotion(speed,label,programName='Manual control',programId=nu
    return false;
   }
   const beltMoving=await waitForBeltMoving(10000,startIssuedAt);
+  if(motionToken!==programRunToken){motionStarting=false;controls();return false;}
   if(!beltMoving){
    running=false;activeProgram=null;programBusy=false;motionStarting=false;
    await releaseWakeLock();
@@ -2019,17 +2118,25 @@ async function beginMotion(speed,label,programName='Manual control',programId=nu
    alert('The treadmill acknowledged START, but the app did not detect belt movement. The program timer was not started. Check the console and use its physical STOP button if necessary.');
    return false;
   }
-  motionStarting=false;startWorkoutRecord(programName,programId,targetMinutes);controls();
+  if(motionToken!==programRunToken||!server?.connected){motionStarting=false;controls();return false;}
+  motionStarting=false;startWorkoutRecord(programName,programId,targetMinutes);
+  treadmillMoving=true;
+  addWorkoutCounters(activeWorkout,startBaseline,rawCounters(),Date.now());paintWorkoutData();
+  controls();
   // Preserve the established startup delay after confirmed belt movement.
   await new Promise(resolve=>setTimeout(resolve,2000));
+  if(motionToken!==programRunToken||!running||!activeWorkout||stopCommandPending)return false;
   await setSpeed(speed);
+  if(motionToken!==programRunToken||!running||stopCommandPending)return false;
   log(`Belt movement confirmed; requested startup speed applied: ${speed.toFixed(1)} km/h.`);
   return true;
  }
  catch(e){
   motionStarting=false;
+  if(motionToken!==programRunToken)return false;
   if(startAccepted){
-   running=true;controls();log('Treadmill START was accepted, but the first-stage speed could not be re-applied: '+e.message);
+   if(!activeWorkout){running=false;activeProgram=null;programBusy=false;}
+   controls();log('Treadmill START was accepted, but the first-stage speed could not be re-applied: '+e.message);
    alert('The treadmill has started, but the first-stage speed was not confirmed. Use the physical STOP button immediately.');
   }else{
    running=false;await releaseWakeLock();controls();log('START not confirmed: '+e.message);alert('START was not confirmed: '+e.message);
@@ -2052,21 +2159,54 @@ async function sendPriorityStop(){
  if(pending)throw Error('Previous control command did not finish');
  await command(8,[1]);
 }
-async function stopMotion(){
- if(!granted||stopCommandPending)return;
- programRunToken++;
- clearProgramTick();stopCommandPending=true;
+function stopMotion(){
+ if(stopCommandPending||(!activeWorkout&&!running&&!treadmillMoving))return;
+ if(!$('endWorkoutDialog').open)$('endWorkoutDialog').showModal();
+ controls();
+}
+async function confirmWorkoutEnd(reason='User ended workout',status='Stopped'){
+ if(stopCommandPending)return;
+ if($('endWorkoutDialog').open)$('endWorkoutDialog').close();
+ programRunToken++;clearProgramTick();stopCommandPending=true;endingProgram=true;controls();
  try{
-  $('stop').disabled=true;$('manualStop').disabled=true;
-  await sendPriorityStop();running=false;activeProgram=null;programBusy=false;
-  finishWorkout('User pressed STOP','Stopped');
-  await releaseWakeLock();$('programProgress').textContent='Stopped.';
-  controls();log('STOP accepted by treadmill; workout saved.');
+  if(server?.connected&&granted&&(running||treadmillMoving||endUncertain)){
+   const baseline=dataNotificationCount;
+   await sendPriorityStop();
+   // An FTMS acknowledgement is not physical proof of a stopped belt.
+   // Require fresh telemetry and stationary counters, or an explicit
+   // physical-belt check by the user if the console stops sending data.
+   const acknowledgedAt=Date.now(),deadline=acknowledgedAt+7000;
+   let stopped=false;
+   while(server?.connected&&Date.now()<deadline){
+    if(dataNotificationCount>baseline&&Date.now()-lastDataNotificationAt<=BELT_STOP_CONFIRM_MS&&
+      (liveSnapshot.speed===0&&lastSpeedNotificationAt>=acknowledgedAt-500||Date.now()-Math.max(acknowledgedAt,lastMotionProgressAt)>BELT_STOP_CONFIRM_MS)){
+     stopped=true;break;
+    }
+    await new Promise(resolve=>setTimeout(resolve,150));
+   }
+   if(!activeWorkout&&!server?.connected)return; // disconnect already handled it
+   if(!stopped&&!confirm('STOP acknowledged, but the app could not verify the belt is stationary. Check the treadmill physically. Is the belt completely stopped?'))throw Error('Physical stop not verified');
+  }else if(!server?.connected||endUncertain||
+    (activeWorkout&&Date.now()-lastDataNotificationAt>BELT_STOP_CONFIRM_MS)){
+   if(!confirm('The current belt state is unknown. Verify the belt is physically stopped. End the workout only if the belt is completely stationary.'))throw Error('Physical stop not verified');
+  }
+  running=false;treadmillMoving=false;motionStarting=false;lastMotionProgressAt=0;activeProgram=null;programBusy=false;endingProgram=false;
+  finishWorkout(reason,status);void releaseWakeLock();
+  $('programProgress').textContent=status==='Completed'?'Program completed.':'Workout ended.';
+  log('Workout ended. Choose Save or Discard.');
  }catch(e){
-  controls();log('STOP not confirmed: '+e.message);
-  alert('STOP not confirmed. If belt is moving, use the physical STOP button immediately.');
+  if(!server?.connected&&!activeWorkout)return;
+  log('End not confirmed: '+e.message);
+  $('programProgress').textContent='End not confirmed. Check the belt; use physical STOP if needed and retry End workout.';
+  alert('The belt stop was not verified. Use the physical STOP button if it is moving, then retry End workout.');
  }finally{stopCommandPending=false;controls();}
 }
+$('cancelEndWorkout').onclick=()=>$('endWorkoutDialog').close();
+$('confirmEndWorkout').onclick=()=>void confirmWorkoutEnd();
+$('saveFinishedWorkout').onclick=()=>decideFinishedWorkout(true);
+$('discardFinishedWorkout').onclick=()=>decideFinishedWorkout(false);
+$('saveWorkoutDialog').addEventListener('cancel',e=>e.preventDefault());
+
 async function change(k){if(!granted||!running||activeProgram||programBusy||motionStarting||stopCommandPending||pending)return;try{await setSpeed(k);log(`Target speed accepted: ${target.toFixed(1)} km/h`);}catch(e){log('Speed change not confirmed: '+e.message);alert(e.message);}}
 function loadPrograms(){try{programs=JSON.parse(localStorage.getItem(STORE)||'[]');if(!Array.isArray(programs))programs=[];}catch(e){programs=[];}}
 function persist(){localStorage.setItem(STORE,JSON.stringify(programs));}
@@ -2078,7 +2218,7 @@ function defaultProgram(){
  ]};
 }
 function openNewProgram(){
- if(running)return alert('Stop the treadmill before creating a new program.');
+ if(running||activeWorkout)return alert('End the workout before creating a new program.');
  selectedId=null;
  $('programName').value='';
  $('stages').innerHTML='';
@@ -2139,7 +2279,7 @@ function renderPrograms(){
    scrollToSection('selectedProgramPanel');
   };
   el.querySelector('.edit').onclick=()=>{
-   if(running)return alert('Stop the treadmill before editing a program.');
+   if(running||activeWorkout)return alert('End the workout before editing a program.');
    $('programName').value=p.name;
    $('stages').innerHTML='';
    p.stages.forEach(s=>addStage(s.minutes,s.speed));
@@ -2147,7 +2287,7 @@ function renderPrograms(){
    renderPrograms();
    scrollToSection('programEditor');
   };
-  el.querySelector('.delete').onclick=()=>{if(running)return alert('Stop the treadmill before deleting a program.');if(confirm(`Delete "${p.name}"?`)){programs=programs.filter(x=>x.id!==p.id);if(selectedId===p.id)selectedId=null;persist();renderPrograms();}};
+  el.querySelector('.delete').onclick=()=>{if(running||activeWorkout)return alert('End the workout before deleting a program.');if(confirm(`Delete "${p.name}"?`)){programs=programs.filter(x=>x.id!==p.id);if(selectedId===p.id)selectedId=null;persist();renderPrograms();}};
   list.appendChild(el);
  });
  const p=selectedProgram();
@@ -2172,7 +2312,7 @@ function renderPrograms(){
 }
 function saveProgram(){
  try{
- if(running)throw Error('Stop the treadmill before saving or changing programs.');
+ if(running||activeWorkout)throw Error('End the workout before saving or changing programs.');
  const p=readEditor(),old=programs.findIndex(x=>x.id===selectedId);
  if(old>=0){p.id=selectedId;programs[old]=p;}else programs.push(p);
  selectedId=p.id;persist();renderPrograms();alert('Program saved on this phone.');
@@ -2233,13 +2373,13 @@ async function waitForBeltMoving(timeout=10000,startedAt=Date.now()){
 }
 
 async function runSelected(){
- const p=selectedProgram();if(!p||running||programBusy)return;
+ const p=selectedProgram();if(!p||running||activeWorkout||finishedQueue.length||programBusy)return;
  if(p.stages.some(s=>s.speed<min||s.speed>max)){alert('This program contains a speed outside the treadmill supported range. Edit it first.');return;}
  // Each saved-program start gets a token. A physical stop, app STOP, or
  // disconnect invalidates it so delayed startup code cannot reactivate START
  // state after the belt has already stopped.
  const runToken=++programRunToken;
- programBusy=true;controls();
+ programBusy=true;activeProgram=p;stageIndex=0;stageSeconds=0;stageRemaining=p.stages[0].minutes*60;endingProgram=false;controls();
  // Unlock audio during the user's START PROGRAM gesture; later stage
  // transitions can then play their warning beeps without another tap.
  await prepareStageWarningAudio();
@@ -2251,7 +2391,7 @@ async function runSelected(){
  // the tested 4-second startup sequence, then apply Stage 1.
  const started=await beginMotion(min,`${p.name}, Stage 1`,p.name,p.id,totalMinutes(p));
  if(runToken!==programRunToken)return;
- if(!started){programBusy=false;controls();return;}
+ if(!started){if(!activeWorkout){activeProgram=null;programBusy=false;}controls();return;}
  try{
   // beginMotion waits 2 seconds after confirmed belt movement. Wait 2 more
   // seconds so the established 4-second startup delay has elapsed.
@@ -2281,7 +2421,7 @@ async function runSelected(){
  tick=setInterval(programTick,1000);confirmedStageIndex=0;updateActiveStageHighlight();controls();
 }
 async function programTick(){
- if(!activeProgram||!running||stopCommandPending)return;
+ if(!activeProgram||!running||!treadmillMoving||stopCommandPending||endingProgram)return;
  stageRemaining--;
  const p=activeProgram;
  renderStageProgress(p);
@@ -2291,13 +2431,11 @@ async function programTick(){
  }
  if(stageRemaining>0)return;
  if(stageIndex>=p.stages.length-1){
-  // End on schedule, even if a ramp has not yet reached its destination.
-  programRunToken++;clearProgramTick();stopCommandPending=true;controls();
-  try{await sendPriorityStop();running=false;activeProgram=null;programBusy=false;finishWorkout('All program stages completed','Completed');await releaseWakeLock();$('programProgress').textContent=`Completed: ${p.name}. Treadmill stopped.`;log(`Program completed: ${p.name}. Workout saved.`);}
-  catch(e){log('Program finished but STOP was not confirmed: '+e.message);alert('Program time completed, but STOP was not confirmed. Use the physical STOP button immediately.');}
-  finally{stopCommandPending=false;controls();}
+  // Natural completion still stops automatically, but saving is explicit.
+  await confirmWorkoutEnd('All program stages completed','Completed');
   return;
  }
+
  stageIndex++;const s=p.stages[stageIndex];stageRemaining=s.minutes*60;
  confirmedStageIndex=stageIndex;updateActiveStageHighlight();
  log(`Stage ${stageIndex+1}/${p.stages.length}: ${s.minutes} min, target ${s.speed.toFixed(1)} km/h.`);
@@ -2342,7 +2480,7 @@ navButtons.forEach(b=>b.addEventListener('click',()=>{
  scrollToSection(b.dataset.go);
 }));
 $('clearWorkoutHistory').onclick=()=>{
- if(activeWorkout)return alert('Stop the current workout before clearing history.');
+ if(activeWorkout||finishedQueue.length)return alert('End and save or discard the current workout before clearing history.');
  if(!workouts.length)return;
  if(confirm('Delete all saved workout history from this phone?')){
   workouts=[];saveWorkouts();renderWorkoutHistory();
@@ -2402,7 +2540,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v10' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v11' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
