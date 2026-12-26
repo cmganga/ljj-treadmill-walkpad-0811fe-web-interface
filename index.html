@@ -195,7 +195,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 .workout-dialog .row{margin-top:16px}
 .workout-dialog .metric strong{font-size:1.3rem}
 </style>
-<meta name="alfa-pwa-version" content="2026-12-26-v15">
+<meta name="alfa-pwa-version" content="2026-12-26-v17">
 <link rel="manifest" href="./manifest.json">
 </head>
 <body><main>
@@ -321,7 +321,7 @@ footer{color:var(--m);font-size:.75rem;text-align:center}
 </div>
 <p id="programProgress" class="note">Program is not running.</p>
 <table id="selectedStageTable" class="selected-stage-table hidden" aria-label="Selected program stages">
- <thead><tr><th scope="col">Stage</th><th scope="col">Speed (km/h)</th><th scope="col">Remaining time</th></tr></thead>
+ <thead><tr><th scope="col">Stage</th><th scope="col">Speed (km/h)</th><th scope="col">Time left (mm:ss)</th></tr></thead>
  <tbody id="selectedStageRows"></tbody>
 </table>
 </section>
@@ -801,8 +801,8 @@ let liveSnapshot={speed:null,distance:null,elapsed:null,calories:null,energy:nul
 // Invalidates any saved-program startup sequence when the belt stops or control is interrupted.
 let programRunToken=0;
 let confirmedStageIndex=-1;
-// Display-only progress: keep the final times visible until reselecting or
-// starting a new program. Never alter the program's saved stage durations.
+// Display-only progress: preserve the final times until Save/Discard.
+// Never alter the program's saved stage durations.
 let stageDisplayProgress=null;
 // Only one automatic ramp worker may issue speed commands at a time.
 const STAGE_RAMP_INTERVAL_MS=1000;
@@ -1877,6 +1877,12 @@ function decideFinishedWorkout(save){
   persistHcTrace({...record,hcPolar});
   renderWorkoutHistory();log('Workout saved to history.');
  }else log('Workout discarded. Nothing added to history.');
+ // After the user has saved or discarded a completed program, show its
+ // original stage durations again, ready for the next workout.
+ if(finished.programId&&stageDisplayProgress?.programId===finished.programId){
+  stageDisplayProgress=null;
+  updateActiveStageHighlight();
+ }
  finishedQueue.shift();$('saveWorkoutDialog').close();
  if(finishedQueue.length)showFinishedWorkout();
  controls();
@@ -2596,7 +2602,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   status.textContent = 'Preparing offline access…';
   try {
    const reg = await navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'});
-   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v15' : 'Offline setup: reopen this page once online'; };
+   const report = () => { status.textContent = navigator.serviceWorker.controller ? 'Offline support active · v17' : 'Offline setup: reopen this page once online'; };
    navigator.serviceWorker.addEventListener('controllerchange', report);
    await navigator.serviceWorker.ready; report();
    if(navigator.onLine) reg.update().catch(()=>{});
